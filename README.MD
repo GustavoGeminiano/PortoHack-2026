@@ -81,7 +81,7 @@ The system adopts the principle of **deterministic calculation sovereignty**: la
 
 ### 3.4 Executive Report and Transparency (`report.py`)
 
-* Deterministic generation of a structured executive opinion via Pydantic model (`ParecerExecutivo`).
+* Deterministic generation of a structured executive opinion via Pydantic model (`ExecutiveOpinion`).
 
 * Mechanical validation preventing numerical discrepancies between recommended text and values calculated by the engines.
 
@@ -91,12 +91,12 @@ The system adopts the principle of **deterministic calculation sovereignty**: la
 
 The system connects to the Logcomex ecosystem via MCP (*Model Context Protocol*), supporting four structured operational flows:
 
-| Flow | Objective | Involved Skill | Validation Pydantic Model | 
- | ----- | ----- | ----- | ----- | 
-| **U1** | Market Intelligence / NCM | Brazil Shipment Intelligence | `MercadoNCM` | 
-| **U2** | Cross-Document Review | Supply Chain / Document Analysis | `OperacaoExtraida` | 
-| **U3** | DUIMP Attribute Suggestion & Audit | DUIMP Product Catalog | `SugestaoAtributos` | 
-| **U4** | Executive Justification | Executive Customs Analysis | Structured validation via `report.py` | 
+| Flow | Objective | Involved Skill | Validation Pydantic Model |
+ | ----- | ----- | ----- | ----- |
+| **U1** | Market Intelligence / NCM | Brazil Shipment Intelligence | `NCMMarket` |
+| **U2** | Cross-Document Review | Supply Chain / Document Analysis | `ExtractedOperation` |
+| **U3** | DUIMP Attribute Suggestion & Audit | DUIMP Product Catalog | `AttributeSuggestion` |
+| **U4** | Executive Justification | Executive Customs Analysis | Structured validation via `report.py` |
 
 ### Resilience and Decoupling (`agent_client.py`)
 
@@ -114,7 +114,7 @@ DataWave includes an interactive executive interface for decision-making and log
 
 * **Interactive Simulator:** Real-time adjustment of exchange rates (USD/BRL), free time days granted by the shipowner, daily rates, and cargo parameterization status.
 
-* **Hybrid Server (`main.py`):** Operation under FastAPI with support for REST endpoints (`/api/simular`, `/api/pipeline`, `/api/despachante/processar-planilha`, `/api/chat`) and an automatic fallback mechanism to the native HTTP server in environments with library restrictions.
+* **Hybrid Server (`main.py`):** Operation under FastAPI with support for REST endpoints (`/api/simulate`, `/api/pipeline`, `/api/broker/process-spreadsheet`, `/api/chat`) and an automatic fallback mechanism to the native HTTP server in environments with library restrictions.
 
 ## 6. Repository Structure
 
@@ -123,26 +123,26 @@ PortoHack-2026/
 ├── README.md                                # Master project documentation
 ├── .gitignore                               # Git exclusion directives
 ├── docs/                                    # Technical documentation, field research, and reports
-│   ├── PH2026_E1_PESQUISA_DATAWAVE.pdf      # Consolidated executive field research report
-│   ├── pesquisa_setorial_porto_hack_santos_2026.md # Analytical base and sector data of the Port of Santos
-│   └── prototipo-pesquisa-campo.md          # Documentation of field interviews with customs brokers
+│   ├── PH2026_E1_DATAWAVE_RESEARCH.pdf      # Consolidated executive field research report
+│   ├── sector_research_porto_hack_santos_2026.md # Analytical base and sector data of the Port of Santos
+│   └── field-research-prototype.md          # Documentation of field interviews with customs brokers
 ├── scripts/                                 # Support utility scripts and research
-│   └── gerar_copies_pesquisa_porto_hack.py  # Research synthesis automation
+│   └── generate_porto_hack_research_copies.py  # Research synthesis automation
 └── datawave/
     ├── main.py                              # API server and executive frontend delivery
     ├── pipeline.py                          # End-to-end orchestrator pipeline with audit trail
     ├── schemas.py                           # Formal data contracts and Pydantic validation
     ├── agent_client.py                      # MCP integration client (LogcomexMCPAgent and FakeAgent)
     ├── auth_manager.py                      # Credential manager and MCP OAuth flow
-    ├── autenticar_mcp.py                    # Utility script for interactive authentication
+    ├── authenticate_mcp.py                    # Utility script for interactive authentication
     ├── index.html                           # Interactive executive panel and scenario viewer
     ├── mock_scenarios.json                  # Specification of strategic port scenarios
-    ├── catalogo_produtos_vinhos.csv         # Real sample for DUIMP attribute auditing
+    ├── wine_product_catalog.csv         # Real sample for DUIMP attribute auditing
     ├── data/
     │   ├── risk_priors.yaml                 # Empirical channel and deadline priors by NCM
-    │   └── tarifas.yaml                     # Current storage tables and port fees
+    │   └── tariffs.yaml                     # Current storage tables and port fees
     ├── docs/
-    │   └── plano-agente-datawave.md         # Detailed architecture and guardrails specification
+    │   └── datawave-agent-plan.md         # Detailed architecture and guardrails specification
     ├── engine/
     │   ├── cost.py                          # Quay, dry port, and break-even cost engine
     │   ├── risk.py                          # Stochastic risk engine (Monte Carlo)
@@ -150,16 +150,16 @@ PortoHack-2026/
     │   └── spreadsheet_parser.py            # Normalizer and ingestion tool for broker spreadsheets
     ├── fixtures/
     │   └── agent/                           # Real samples for offline FakeAgent operation
-    │       ├── u1_mercado_ncm.json
-    │       ├── u2_conferencia_documental.json
-    │       ├── u3_sugestao_atributos.json
-    │       └── u4_justificativa_executiva.json
+    │       ├── u1_ncm_market.json
+    │       ├── u2_document_check.json
+    │       ├── u3_attribute_suggestion.json
+    │       └── u4_executive_justification.json
     ├── skills/
-    │   ├── 01_catalogo_produtos_duimp.md    # Context skill: DUIMP registration rules
-    │   ├── 02_contrato_saida_json.md        # Context skill: response schemas and contracts
-    │   ├── 03_glossario_premissas_cais_retroporto.md # Skill: Santos operational premises
-    │   └── 04_playbook_extracao_documental.md # Skill: cross-check matrix
-    ├── skills_prontas_para_copiar.md        # Formatted template for direct deployment in Logcomex
+    │   ├── 01_duimp_product_catalog.md    # Context skill: DUIMP registration rules
+    │   ├── 02_json_output_contract.md        # Context skill: response schemas and contracts
+    │   ├── 03_quay_dry_port_glossary_premises.md # Skill: Santos operational premises
+    │   └── 04_document_extraction_playbook.md # Skill: cross-check matrix
+    ├── ready_to_copy_skills.md        # Formatted template for direct deployment in Logcomex
     └── tests/                               # Suite with automated tests
         ├── test_agent_client.py
         ├── test_api.py
@@ -208,7 +208,7 @@ http://localhost:8000
 
 ### 7.4 Running Automated Tests
 
-The project features **46 automated tests** covering all modules of the deterministic engine, validation schemas, error handling, and pipeline integration.
+The project features **51 automated tests** covering all modules of the deterministic engine, validation schemas, error handling, and pipeline integration.
 
 To run the complete suite with a detailed report:
 
@@ -232,4 +232,4 @@ PYTHONPATH=. pytest -v
 
 * **Traceability and Auditability:** Each pipeline execution generates a unique trace identifier (`trace_id`) and records its respective event trail in structured JSONL format (`datawave/logs/pipeline_runs.jsonl`).
 
-* **Regulatory Compliance:** Strict alignment with Brazilian Federal Revenue regulations, current tariff tables of Santos terminals, and Siscomex Single Window attribute standards.
+* **Prototype assumptions:** Catalog conventions, risk priors, and sample tariffs are documented and auditable. Validate them against the applicable official requirements and actual contracts before operational use.

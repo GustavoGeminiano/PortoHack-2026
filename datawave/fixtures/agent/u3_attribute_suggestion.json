@@ -1,0 +1,30 @@
+{
+  "match_keyword": "attribute",
+  "match_keywords": [
+    "attribute",
+    "attributes",
+    "attributesuggestion",
+    "duimp catalog",
+    "product catalog",
+    "attribute suggestion"
+  ],
+  "ncm": "2204.21.00",
+  "description": "DUIMP Catalog attribute suggestion for Casal Branco Fernao Pires Fine Wine 750ml",
+  "response": {
+    "suggestions": {
+      "ATT_14200": "07",
+      "ATT_14245": "01",
+      "ATT_14211": "01",
+      "ATT_14209": "01",
+      "ATT_14201": "01",
+      "ATT_14212": "0750"
+    },
+    "uncertain": [
+      "ATT_14186"
+    ]
+  },
+  "metadata": {
+    "source": "Logcomex AI Platform - DUIMP Product Catalog / MAPA Skill",
+    "uncertainty_justification": "Fernao Pires is a typical white grape from Portugal, however the commercial description stated red wine. Human review of the technical datasheet or label is required before DUIMP registration."
+  }
+}

@@ -1,8 +1,8 @@
-"""Motor determinístico de custos e recomendação de permanência (Módulos C e D).
+"""Deterministic cost and dwell-time recommendation engine (Modules C and D).
 
-Calcula os custos diários comparativos de permanência no cais (zona primária)
-versus retroporto (zona secundária), determina o ponto de equilíbrio (break-even)
-e gera a recomendação ótima para o importador e despachante.
+Calculates comparative daily dwell costs at the quay (primary zone) versus
+dry port (secondary zone), determines the break-even point, and generates
+the optimal recommendation for the importer and customs broker.
 """
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -10,216 +10,218 @@ from typing import Dict, List, Optional, Tuple
 import yaml
 
 from datawave.schemas import (
-    OperacaoExtraida,
-    RecomendacaoDecisao,
-    ResultadoCustoDiario,
-    TarifasConfig,
+    DailyCostResult,
+    DecisionRecommendation,
+    ExtractedOperation,
+    TariffsConfig,
 )
 
 
-def carregar_tarifas(caminho: Optional[str | Path] = None) -> TarifasConfig:
-    """Carrega o arquivo tarifas.yaml em um objeto TarifasConfig validado."""
-    if caminho is None:
-        caminho = Path(__file__).parent.parent / "data" / "tarifas.yaml"
-    p = Path(caminho)
+def load_tariffs(path: Optional[str | Path] = None) -> TariffsConfig:
+    """Loads tariffs.yaml into a validated TariffsConfig object."""
+    if path is None:
+        path = Path(__file__).parent.parent / "data" / "tariffs.yaml"
+    p = Path(path)
     with open(p, encoding="utf-8") as fh:
         raw = yaml.safe_load(fh)
-    return TarifasConfig.model_validate(raw)
+    return TariffsConfig.model_validate(raw)
 
 
-def calcular_armazenagem_cais(
-    dias: int,
-    op: OperacaoExtraida,
-    tarifas: TarifasConfig
+def calculate_quay_storage(
+    days: int,
+    op: ExtractedOperation,
+    tariffs: TariffsConfig,
 ) -> float:
-    """Calcula a armazenagem progressiva portuária no cais para o número de dias."""
-    if dias <= 0:
+    """Calculates progressive port storage at the quay for the given number of days."""
+    if days <= 0:
         return 0.0
 
-    valor_cif_brl = op.valor_lote_usd * tarifas.cambio_usd_brl
-    total_armazenagem = 0.0
+    cif_value_brl = op.batch_value_usd * tariffs.exchange_rate_usd_brl
+    total_storage = 0.0
 
-    for faixa in tarifas.faixas_armazenagem_cais:
-        if dias >= faixa.dia_inicio:
-            custo_faixa = max(
-                faixa.tarifa_minima_brl,
-                faixa.percentual_cif * valor_cif_brl
-            ) * op.qtd_conteineres
-            total_armazenagem += custo_faixa
+    for tier in tariffs.quay_storage_tiers:
+        if days >= tier.start_day:
+            tier_cost = max(
+                tier.min_fee_brl,
+                tier.cif_percentage * cif_value_brl,
+            ) * op.container_count
+            total_storage += tier_cost
 
-    return round(total_armazenagem, 2)
+    return round(total_storage, 2)
 
 
-def calcular_demurrage_cais(
-    dias: int,
-    op: OperacaoExtraida,
-    tarifas: TarifasConfig
+def calculate_quay_demurrage(
+    days: int,
+    op: ExtractedOperation,
+    tariffs: TariffsConfig,
 ) -> float:
-    """Calcula a sobre-estadia de contêiner cheio no cais após o free time."""
-    dias_excedentes = max(0, dias - tarifas.free_time_demurrage_dias)
-    custo_usd = dias_excedentes * tarifas.demurrage_diaria_usd * op.qtd_conteineres
-    custo_brl = custo_usd * tarifas.cambio_usd_brl
-    return round(custo_brl, 2)
+    """Calculates full container demurrage at the quay after free time expires."""
+    excess_days = max(0, days - tariffs.free_time_demurrage_days)
+    cost_usd = excess_days * tariffs.demurrage_daily_usd * op.container_count
+    cost_brl = cost_usd * tariffs.exchange_rate_usd_brl
+    return round(cost_brl, 2)
 
 
-def calcular_custo_cais(
-    dias: int,
-    op: OperacaoExtraida,
-    tarifas: TarifasConfig
+def calculate_quay_cost(
+    days: int,
+    op: ExtractedOperation,
+    tariffs: TariffsConfig,
 ) -> Tuple[float, float, float]:
-    """Retorna (custo_total_cais, armazenagem, demurrage)."""
-    armazenagem = calcular_armazenagem_cais(dias, op, tarifas)
-    demurrage = calcular_demurrage_cais(dias, op, tarifas)
-    total = round(armazenagem + demurrage, 2)
-    return total, armazenagem, demurrage
+    """Returns (total_quay_cost, storage, demurrage)."""
+    storage = calculate_quay_storage(days, op, tariffs)
+    demurrage = calculate_quay_demurrage(days, op, tariffs)
+    total = round(storage + demurrage, 2)
+    return total, storage, demurrage
 
 
-def calcular_custo_retro(
-    dias: int,
-    op: OperacaoExtraida,
-    tarifas: TarifasConfig,
-    dias_devolucao_vazio: Optional[int] = None
+def calculate_dry_port_cost(
+    days: int,
+    op: ExtractedOperation,
+    tariffs: TariffsConfig,
+    empty_return_days: Optional[int] = None,
 ) -> Tuple[float, float, float, float]:
-    """Retorna (custo_total_retro, armazenagem_retro, custos_fixos_transferencia, detention)."""
-    if dias <= 0:
+    """Returns (total_dry_port_cost, dry_port_storage, fixed_transfer_costs, detention)."""
+    if days <= 0:
         return 0.0, 0.0, 0.0, 0.0
 
-    valor_cif_brl = op.valor_lote_usd * tarifas.cambio_usd_brl
+    cif_value_brl = op.batch_value_usd * tariffs.exchange_rate_usd_brl
 
-    # 1. Custos fixos operacionais de remoção/transferência
-    fixos_por_conteiner = (
-        tarifas.frete_transferencia_dta_brl
-        + tarifas.movimentacao_terminal_brl
-        + tarifas.movimentacao_retro_brl
+    # 1. Fixed operational removal/transfer costs
+    fixed_per_container = (
+        tariffs.dta_transfer_freight_brl
+        + tariffs.terminal_handling_brl
+        + tariffs.dry_port_handling_brl
     )
-    custos_fixos = round(fixos_por_conteiner * op.qtd_conteineres, 2)
+    fixed_costs = round(fixed_per_container * op.container_count, 2)
 
-    # 2. Armazenagem diária e seguro aduaneiro no retroporto
-    seguro = tarifas.retro_seguro_percentual_cif * valor_cif_brl * op.qtd_conteineres
-    diarias = dias * tarifas.retro_diaria_brl_por_conteiner * op.qtd_conteineres
-    armazenagem_retro = round(diarias + seguro, 2)
+    # 2. Daily storage and customs insurance at the dry port
+    insurance = tariffs.dry_port_insurance_cif_percentage * cif_value_brl * op.container_count
+    daily_charges = days * tariffs.dry_port_daily_brl_per_container * op.container_count
+    dry_port_storage = round(daily_charges + insurance, 2)
 
-    # 3. Detention (sobre-estadia do vazio após desova)
-    # Premissa operacional: na transferência para o retroporto, a desova ocorre em até 4 dias,
-    # respeitando o free time padrão, salvo se especificado atraso na devolução do vazio.
-    tempo_vazio = dias_devolucao_vazio if dias_devolucao_vazio is not None else min(dias, 4)
-    dias_excedentes_vazio = max(0, tempo_vazio - tarifas.free_time_detention_dias)
-    detention_usd = dias_excedentes_vazio * tarifas.detention_diaria_usd * op.qtd_conteineres
-    detention = round(detention_usd * tarifas.cambio_usd_brl, 2)
+    # 3. Detention (empty container overstay after stripping)
+    # Operational premise: on transfer to dry port, stripping occurs within 4 days,
+    # respecting standard free time unless an empty-return delay is specified.
+    empty_time = empty_return_days if empty_return_days is not None else min(days, 4)
+    excess_empty_days = max(0, empty_time - tariffs.free_time_detention_days)
+    detention_usd = excess_empty_days * tariffs.detention_daily_usd * op.container_count
+    detention = round(detention_usd * tariffs.exchange_rate_usd_brl, 2)
 
-    total = round(custos_fixos + armazenagem_retro + detention, 2)
-    return total, armazenagem_retro, custos_fixos, detention
+    total = round(fixed_costs + dry_port_storage + detention, 2)
+    return total, dry_port_storage, fixed_costs, detention
 
 
-def calcular_curva_e_break_even(
-    op: OperacaoExtraida,
-    tarifas: TarifasConfig,
-    max_dias: int = 60
-) -> Tuple[Optional[int], List[ResultadoCustoDiario]]:
-    """Gera a projeção dia a dia de custos e localiza o dia do break-even (d*)."""
-    curva: List[ResultadoCustoDiario] = []
-    dia_break_even: Optional[int] = None
+def calculate_curve_and_break_even(
+    op: ExtractedOperation,
+    tariffs: TariffsConfig,
+    max_days: int = 60,
+) -> Tuple[Optional[int], List[DailyCostResult]]:
+    """Generates day-by-day cost projection and locates the break-even day (d*)."""
+    curve: List[DailyCostResult] = []
+    break_even_day: Optional[int] = None
 
-    for d in range(1, max_dias + 1):
-        total_cais, arm_cais, dem_cais = calcular_custo_cais(d, op, tarifas)
-        total_retro, arm_retro, fixos_transf, det_retro = calcular_custo_retro(d, op, tarifas)
-        diferenca = round(total_cais - total_retro, 2)
+    for d in range(1, max_days + 1):
+        total_quay, quay_storage, quay_demurrage = calculate_quay_cost(d, op, tariffs)
+        total_dry_port, dry_port_storage, fixed_transfer, dry_port_detention = calculate_dry_port_cost(
+            d, op, tariffs
+        )
+        diff = round(total_quay - total_dry_port, 2)
 
-        curva.append(
-            ResultadoCustoDiario(
-                dias=d,
-                custo_cais_brl=total_cais,
-                custo_retro_brl=total_retro,
-                armazenagem_cais_brl=arm_cais,
-                demurrage_cais_brl=dem_cais,
-                armazenagem_retro_brl=arm_retro,
-                custos_fixos_transferencia_brl=fixos_transf,
-                detention_retro_brl=det_retro,
-                diferenca_economia_brl=diferenca
+        curve.append(
+            DailyCostResult(
+                days=d,
+                quay_cost_brl=total_quay,
+                dry_port_cost_brl=total_dry_port,
+                quay_storage_brl=quay_storage,
+                quay_demurrage_brl=quay_demurrage,
+                dry_port_storage_brl=dry_port_storage,
+                fixed_transfer_costs_brl=fixed_transfer,
+                dry_port_detention_brl=dry_port_detention,
+                savings_diff_brl=diff,
             )
         )
 
-        # O break-even ocorre no primeiro dia em que o custo do cais supera o retroporto
-        if dia_break_even is None and diferenca > 0:
-            dia_break_even = d
+        # Break-even occurs on the first day where quay cost exceeds dry port cost
+        if break_even_day is None and diff > 0:
+            break_even_day = d
 
-    return dia_break_even, curva
+    return break_even_day, curve
 
 
-def gerar_recomendacao(
-    op: OperacaoExtraida,
-    tarifas: TarifasConfig,
-    distribuicao_permanencia: Dict[int, float],
-    max_dias: int = 60
-) -> RecomendacaoDecisao:
-    """Calcula a recomendação ótima com base no valor esperado e percentil P90."""
-    dia_break_even, curva = calcular_curva_e_break_even(op, tarifas, max_dias=max_dias)
+def generate_recommendation(
+    op: ExtractedOperation,
+    tariffs: TariffsConfig,
+    dwell_distribution: Dict[int, float],
+    max_days: int = 60,
+) -> DecisionRecommendation:
+    """Computes the optimal recommendation based on expected value and P90 percentile."""
+    break_even_day, curve = calculate_curve_and_break_even(op, tariffs, max_days=max_days)
 
-    # 1. Normalizar distribuição de probabilidades e calcular valores esperados
-    soma_prob = sum(distribuicao_permanencia.values())
-    if soma_prob <= 0:
-        raise ValueError("Distribuição de permanência com soma de probabilidades inválida.")
+    # 1. Normalize probability distribution and compute expected values
+    prob_sum = sum(dwell_distribution.values())
+    if prob_sum <= 0:
+        raise ValueError("Dwell distribution has an invalid probability sum.")
 
-    p_norm = {d: prob / soma_prob for d, prob in distribuicao_permanencia.items()}
+    p_norm = {d: prob / prob_sum for d, prob in dwell_distribution.items()}
 
-    custo_esp_cais = 0.0
-    custo_esp_retro = 0.0
-    prob_estouro_free_time = 0.0
+    expected_quay_cost = 0.0
+    expected_dry_port_cost = 0.0
+    breach_prob = 0.0
 
     # P90
-    prob_acumulada = 0.0
-    p90 = max_dias
-    p90_definido = False
+    cum_prob = 0.0
+    p90 = max_days
+    p90_set = False
 
     for d in sorted(p_norm.keys()):
         prob = p_norm[d]
-        custo_c, _, _ = calcular_custo_cais(d, op, tarifas)
-        custo_r, _, _, _ = calcular_custo_retro(d, op, tarifas)
+        cost_q, _, _ = calculate_quay_cost(d, op, tariffs)
+        cost_dp, _, _, _ = calculate_dry_port_cost(d, op, tariffs)
 
-        custo_esp_cais += prob * custo_c
-        custo_esp_retro += prob * custo_r
+        expected_quay_cost += prob * cost_q
+        expected_dry_port_cost += prob * cost_dp
 
-        if d > tarifas.free_time_demurrage_dias:
-            prob_estouro_free_time += prob
+        if d > tariffs.free_time_demurrage_days:
+            breach_prob += prob
 
-        prob_acumulada += prob
-        if not p90_definido and prob_acumulada >= 0.90:
+        cum_prob += prob
+        if not p90_set and cum_prob >= 0.90:
             p90 = d
-            p90_definido = True
+            p90_set = True
 
-    custo_esp_cais = round(custo_esp_cais, 2)
-    custo_esp_retro = round(custo_esp_retro, 2)
-    prob_estouro_free_time = round(prob_estouro_free_time, 4)
+    expected_quay_cost = round(expected_quay_cost, 2)
+    expected_dry_port_cost = round(expected_dry_port_cost, 2)
+    breach_prob = round(breach_prob, 4)
 
-    # 2. Decisão estratégica
-    if custo_esp_retro < custo_esp_cais:
-        opcao = "RETROPORTO"
-        economia = round(custo_esp_cais - custo_esp_retro, 2)
-        justificativa = (
-            f"Recomendação: TRANSFERIR PARA O RETROPORTO. "
-            f"O ponto de equilíbrio (break-even) ocorre no dia {dia_break_even}. "
-            f"Com probabilidade de {prob_estouro_free_time * 100:.1f}% de exceder o free time ({tarifas.free_time_demurrage_dias} dias) "
-            f"e P90 estimado em {p90} dias, a transferência evita as faixas progressivas do cais e o demurrage em dólares, "
-            f"gerando uma economia esperada de R$ {economia:,.2f} no lote."
+    # 2. Strategic decision
+    if expected_dry_port_cost < expected_quay_cost:
+        option = "DRY_PORT"
+        savings = round(expected_quay_cost - expected_dry_port_cost, 2)
+        justification = (
+            f"Recommendation: TRANSFER TO DRY PORT. "
+            f"Break-even occurs on day {break_even_day}. "
+            f"With a {breach_prob * 100:.1f}% probability of exceeding free time ({tariffs.free_time_demurrage_days} days) "
+            f"and an estimated P90 of {p90} days, transferring avoids progressive quay tiers and USD demurrage, "
+            f"yielding expected savings of BRL {savings:,.2f} on the batch."
         )
     else:
-        opcao = "CAIS"
-        economia = round(custo_esp_retro - custo_esp_cais, 2)
-        justificativa = (
-            f"Recomendação: MANTER E DESEMBARAÇAR NO CAIS. "
-            f"O tempo de permanência estimado (P90 de {p90} dias) indica baixa probabilidade de sobre-estadia. "
-            f"Os custos fixos de remoção rodoviária e movimentação para o retroporto (R$ {curva[0].custos_fixos_transferencia_brl:,.2f}) "
-            f"superam o custo de armazenagem portuária no cais para o período previsto, com economia estimada de R$ {economia:,.2f}."
+        option = "QUAY"
+        savings = round(expected_dry_port_cost - expected_quay_cost, 2)
+        justification = (
+            f"Recommendation: KEEP AND CLEAR AT QUAY. "
+            f"Estimated dwell time (P90 of {p90} days) indicates low overstay probability. "
+            f"Fixed road removal and dry port handling costs (BRL {curve[0].fixed_transfer_costs_brl:,.2f}) "
+            f"exceed quay port storage for the expected period, with estimated savings of BRL {savings:,.2f}."
         )
 
-    return RecomendacaoDecisao(
-        opcao_recomendada=opcao,
-        dia_break_even=dia_break_even,
-        economia_esperada_brl=economia,
-        probabilidade_estouro_free_time=prob_estouro_free_time,
-        custo_esperado_cais_brl=custo_esp_cais,
-        custo_esperado_retro_brl=custo_esp_retro,
-        p90_dias_permanencia=p90,
-        justificativa=justificativa,
-        curva_sensibilidade=curva
+    return DecisionRecommendation(
+        recommended_option=option,
+        break_even_day=break_even_day,
+        expected_savings_brl=savings,
+        free_time_breach_probability=breach_prob,
+        expected_quay_cost_brl=expected_quay_cost,
+        expected_dry_port_cost_brl=expected_dry_port_cost,
+        p90_dwell_days=p90,
+        justification=justification,
+        sensitivity_curve=curve,
     )

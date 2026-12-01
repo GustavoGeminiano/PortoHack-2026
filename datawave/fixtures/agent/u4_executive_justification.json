@@ -1,0 +1,33 @@
+{
+  "match_keyword": "justification",
+  "match_keywords": [
+    "justification",
+    "technical justification",
+    "executive opinion",
+    "executive report",
+    "customs broker"
+  ],
+  "response": {
+    "title": "Technical Customs Opinion — Routing to Secondary Zone (CLIA / Dry Port)",
+    "ncm": "3808.93.29",
+    "operation": "2x 40HC containers of Agricultural Pesticides at the Port of Santos",
+    "fob_usd": 128500.0,
+    "recommended_decision": "DRY_PORT",
+    "executive_summary": "Routing the cargo to a Secondary Zone (CLIA) is recommended due to red-channel parameterization with MAPA inspection and a 72% probability of retention beyond the 7-day free time (P90 of 14 days). The operation reduces projected cost from BRL 22,850.00 to BRL 16,425.00, delivering net savings of BRL 6,425.00 and eliminating demurrage risk by returning empty containers on day 5.",
+    "financial_comparison": {
+      "quay_demurrage_brl": 13500.0,
+      "quay_storage_brl": 9350.0,
+      "quay_total_brl": 22850.0,
+      "dry_port_total_brl": 16425.0,
+      "net_savings_brl": 6425.0,
+      "percentage_reduction": "28.1%"
+    },
+    "technical_rationale": "Red-channel classification combined with MAPA technical consent for agricultural pesticides entails document verification and physical sample inspection. Keeping cargo at the primary quay generates progressive storage costs and daily foreign-currency demurrage. Transferring to a secondary bonded facility under DTE/DTC provides predictability and decouples containers from the demurrage clock.",
+    "conclusion": "Transferring to a CLIA dry port is the economically rational and operationally safe decision for this operation at the Port of Santos."
+  },
+  "metadata": {
+    "source": "Logcomex AI Platform",
+    "profile": "Customs Advisory Specialist",
+    "mathematical_compliance": "100% aligned with DataWave deterministic engine"
+  }
+}

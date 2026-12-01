@@ -1,0 +1,65 @@
+# Parametric Operational Tariff Schedule — Port of Santos Complex
+# All assumptions include explicit provenance labels for full transparency.
+
+exchange_rate_usd_brl: 5.20
+exchange_rate_source: "assumption"
+
+# Standard contracted free times with the shipping line
+free_time_demurrage_days: 7
+free_time_demurrage_source: "standard_carrier_contract"
+
+free_time_detention_days: 7
+free_time_detention_source: "standard_carrier_contract"
+
+# Daily container detention/demurrage rates charged by the carrier in USD
+demurrage_daily_usd: 150.0
+demurrage_daily_source: "santos_carriers_average_table"
+
+detention_daily_usd: 130.0
+detention_daily_source: "santos_carriers_average_table"
+
+# Progressive storage table in primary zone (quay / port terminal)
+# Percentage applied to the batch CIF value for each elapsed period.
+quay_storage_tiers:
+  - start_day: 1
+    end_day: 7
+    cif_percentage: 0.0055
+    min_fee_brl: 950.0
+    source: "santos_terminals_public_table"
+  - start_day: 8
+    end_day: 14
+    cif_percentage: 0.0120
+    min_fee_brl: 1800.0
+    source: "santos_terminals_public_table"
+  - start_day: 15
+    end_day: 21
+    cif_percentage: 0.0210
+    min_fee_brl: 3200.0
+    source: "santos_terminals_public_table"
+  - start_day: 22
+    end_day: 30
+    cif_percentage: 0.0350
+    min_fee_brl: 5000.0
+    source: "santos_terminals_public_table"
+  - start_day: 31
+    end_day: 90
+    cif_percentage: 0.0550
+    min_fee_brl: 8500.0
+    source: "santos_terminals_public_table"
+
+# Storage in secondary zone (bonded dry port / CLIA)
+dry_port_daily_brl_per_container: 95.0
+dry_port_daily_source: "santos_clias_market_average"
+
+dry_port_insurance_cif_percentage: 0.0015
+dry_port_insurance_source: "customs_policy_assumption"
+
+# Fixed operational transfer costs (quay -> dry port)
+dta_transfer_freight_brl: 1300.0
+transfer_freight_source: "sindisan_road_freight_table"
+
+terminal_handling_brl: 900.0
+terminal_handling_source: "quay_terminal_gate_out_thc"
+
+dry_port_handling_brl: 500.0
+dry_port_handling_source: "bonded_facility_gate_in_fee"

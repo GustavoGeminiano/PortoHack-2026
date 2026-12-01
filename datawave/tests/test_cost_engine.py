@@ -1,119 +1,118 @@
-"""Testes unitários para o motor determinístico de custos e recomendação."""
+"""Unit tests for the deterministic cost and recommendation engine."""
 from datawave.engine.cost import (
-    calcular_armazenagem_cais,
-    calcular_curva_e_break_even,
-    calcular_custo_cais,
-    calcular_custo_retro,
-    calcular_demurrage_cais,
-    carregar_tarifas,
-    gerar_recomendacao,
+    calculate_curve_and_break_even,
+    calculate_dry_port_cost,
+    calculate_quay_demurrage,
+    calculate_quay_storage,
+    generate_recommendation,
+    load_tariffs,
 )
-from datawave.schemas import OperacaoExtraida
+from datawave.schemas import ExtractedOperation
 
 
-def criar_operacao():
-    return OperacaoExtraida(
+def create_operation():
+    return ExtractedOperation(
         ncm="8481.80.95",
-        descricao="Válvulas industriais",
-        valor_lote_usd=50000.0,
-        qtd_conteineres=1,
+        description="Industrial valves",
+        batch_value_usd=50000.0,
+        container_count=1,
         incoterm="FOB",
-        porto_descarga="Santos"
+        discharge_port="Santos",
     )
 
 
-def test_armazenagem_cais_progressiva():
-    op = criar_operacao()
-    tarifas = carregar_tarifas()
+def test_progressive_quay_storage():
+    op = create_operation()
+    tariffs = load_tariffs()
 
-    # Dia 5: Faixa 1 (1 a 7 dias)
-    custo_5d = calcular_armazenagem_cais(5, op, tarifas)
-    assert custo_5d > 0
+    # Day 5: Tier 1 (1 to 7 days)
+    cost_5d = calculate_quay_storage(5, op, tariffs)
+    assert cost_5d > 0
 
-    # Dia 10: Faixa 1 + Faixa 2 (cumulativa pelos períodos atingidos)
-    custo_10d = calcular_armazenagem_cais(10, op, tarifas)
-    assert custo_10d > custo_5d
+    # Day 10: Tier 1 + Tier 2 (cumulative across reached periods)
+    cost_10d = calculate_quay_storage(10, op, tariffs)
+    assert cost_10d > cost_5d
 
-    # Dia 20: Faixas 1 + 2 + 3
-    custo_20d = calcular_armazenagem_cais(20, op, tarifas)
-    assert custo_20d > custo_10d
-
-
-def test_demurrage_cais_free_time():
-    op = criar_operacao()
-    tarifas = carregar_tarifas()
-
-    # Até o free time (7 dias), demurrage é zero
-    assert calcular_demurrage_cais(7, op, tarifas) == 0.0
-    assert calcular_demurrage_cais(5, op, tarifas) == 0.0
-
-    # No dia 10 (3 dias de excesso): 3 * 150 USD * 5.20 = 2340.0 BRL
-    esperado = round(3 * tarifas.demurrage_diaria_usd * tarifas.cambio_usd_brl, 2)
-    assert calcular_demurrage_cais(10, op, tarifas) == esperado
+    # Day 20: Tiers 1 + 2 + 3
+    cost_20d = calculate_quay_storage(20, op, tariffs)
+    assert cost_20d > cost_10d
 
 
-def test_custo_retro_fixo_e_linear():
-    op = criar_operacao()
-    tarifas = carregar_tarifas()
+def test_quay_demurrage_free_time():
+    op = create_operation()
+    tariffs = load_tariffs()
 
-    # Custos fixos de transferência: frete (1300) + mov_terminal (900) + mov_retro (500) = 2700 BRL
-    total_1d, arm_1d, fixos, det = calcular_custo_retro(1, op, tarifas)
-    assert fixos == 2700.0
+    # Up to free time (7 days), demurrage is zero
+    assert calculate_quay_demurrage(7, op, tariffs) == 0.0
+    assert calculate_quay_demurrage(5, op, tariffs) == 0.0
+
+    # On day 10 (3 excess days): 3 * 150 USD * 5.20 = 2340.0 BRL
+    expected = round(3 * tariffs.demurrage_daily_usd * tariffs.exchange_rate_usd_brl, 2)
+    assert calculate_quay_demurrage(10, op, tariffs) == expected
+
+
+def test_dry_port_cost_fixed_and_linear():
+    op = create_operation()
+    tariffs = load_tariffs()
+
+    # Fixed transfer costs: freight (1300) + terminal_handling (900) + dry_port_handling (500) = 2700 BRL
+    total_1d, storage_1d, fixed, det = calculate_dry_port_cost(1, op, tariffs)
+    assert fixed == 2700.0
     assert det == 0.0
-    assert total_1d > fixos
+    assert total_1d > fixed
 
-    # Acréscimo linear por dia de armazenagem
-    total_5d, arm_5d, _, _ = calcular_custo_retro(5, op, tarifas)
+    # Linear increase per storage day
+    total_5d, storage_5d, _, _ = calculate_dry_port_cost(5, op, tariffs)
     assert total_5d > total_1d
 
 
-def test_curva_e_break_even():
-    op = criar_operacao()
-    tarifas = carregar_tarifas()
+def test_curve_and_break_even():
+    op = create_operation()
+    tariffs = load_tariffs()
 
-    dia_be, curva = calcular_curva_e_break_even(op, tarifas, max_dias=40)
-    assert len(curva) == 40
-    # Deve existir um dia de corte onde o cais supera o retroporto
-    assert dia_be is not None
-    assert 1 < dia_be < 30
+    be_day, curve = calculate_curve_and_break_even(op, tariffs, max_days=40)
+    assert len(curve) == 40
+    # A cutoff day must exist where quay exceeds dry port
+    assert be_day is not None
+    assert 1 < be_day < 30
 
-    # No dia anterior ao break-even, cais deve ser mais barato ou igual
-    if dia_be > 1:
-        assert curva[dia_be - 2].diferenca_economia_brl <= 0
-    # No dia do break-even, retroporto deve ser mais barato (diferenca positiva)
-    assert curva[dia_be - 1].diferenca_economia_brl > 0
-
-
-def test_recomendacao_cenario_rapido_cais():
-    op = criar_operacao()
-    tarifas = carregar_tarifas()
-
-    # Cenário canal verde: permanência concentrada em 2 a 4 dias
-    distribuicao_verde = {2: 0.6, 3: 0.3, 4: 0.1}
-    rec = gerar_recomendacao(op, tarifas, distribuicao_verde)
-    assert rec.opcao_recomendada == "CAIS"
-    assert rec.probabilidade_estouro_free_time == 0.0
-    assert "MANTER E DESEMBARAÇAR NO CAIS" in rec.justificativa
+    # On the day before break-even, quay must be cheaper or equal
+    if be_day > 1:
+        assert curve[be_day - 2].savings_diff_brl <= 0
+    # On the break-even day, dry port must be cheaper (positive diff)
+    assert curve[be_day - 1].savings_diff_brl > 0
 
 
-def test_recomendacao_cenario_retencao_retroporto():
-    op = criar_operacao()
-    tarifas = carregar_tarifas()
+def test_recommendation_fast_quay_scenario():
+    op = create_operation()
+    tariffs = load_tariffs()
 
-    # Cenário canal vermelho com retenção: permanência de 15 a 25 dias
-    distribuicao_vermelho = {15: 0.2, 18: 0.4, 22: 0.3, 25: 0.1}
-    rec = gerar_recomendacao(op, tarifas, distribuicao_vermelho)
-    assert rec.opcao_recomendada == "RETROPORTO"
-    assert rec.probabilidade_estouro_free_time == 1.0
-    assert "TRANSFERIR PARA O RETROPORTO" in rec.justificativa
-    assert rec.economia_esperada_brl > 0
+    # Green channel scenario: dwell concentrated in 2 to 4 days
+    green_distribution = {2: 0.6, 3: 0.3, 4: 0.1}
+    rec = generate_recommendation(op, tariffs, green_distribution)
+    assert rec.recommended_option == "QUAY"
+    assert rec.free_time_breach_probability == 0.0
+    assert "KEEP AND CLEAR AT QUAY" in rec.justification
+
+
+def test_recommendation_retention_dry_port_scenario():
+    op = create_operation()
+    tariffs = load_tariffs()
+
+    # Red channel with retention scenario: dwell of 15 to 25 days
+    red_distribution = {15: 0.2, 18: 0.4, 22: 0.3, 25: 0.1}
+    rec = generate_recommendation(op, tariffs, red_distribution)
+    assert rec.recommended_option == "DRY_PORT"
+    assert rec.free_time_breach_probability == 1.0
+    assert "TRANSFER TO DRY PORT" in rec.justification
+    assert rec.expected_savings_brl > 0
 
 
 if __name__ == "__main__":
-    test_armazenagem_cais_progressiva()
-    test_demurrage_cais_free_time()
-    test_custo_retro_fixo_e_linear()
-    test_curva_e_break_even()
-    test_recomendacao_cenario_rapido_cais()
-    test_recomendacao_cenario_retencao_retroporto()
-    print("test_cost_engine: todos os testes passaram com sucesso.")
+    test_progressive_quay_storage()
+    test_quay_demurrage_free_time()
+    test_dry_port_cost_fixed_and_linear()
+    test_curve_and_break_even()
+    test_recommendation_fast_quay_scenario()
+    test_recommendation_retention_dry_port_scenario()
+    print("test_cost_engine: all tests passed successfully.")

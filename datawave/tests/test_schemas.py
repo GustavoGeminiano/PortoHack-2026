@@ -1,104 +1,101 @@
-"""Testes unitários dos contratos Pydantic do DataWave."""
+"""Unit tests for DataWave Pydantic contracts."""
 from pydantic import ValidationError
 
 from datawave.schemas import (
-    FaixaArmazenagem,
-    MercadoNCM,
-    OperacaoExtraida,
-    RecomendacaoDecisao,
-    SugestaoAtributos,
-    TarifasConfig,
+    AttributeSuggestion,
+    CustomsCorrection,
+    CustomsCorrectionPlan,
+    ExtractedOperation,
+    NCMMarket,
+    TariffsConfig,
 )
 
 
-def test_operacao_extraida_valida():
-    op = OperacaoExtraida(
+def test_valid_extracted_operation():
+    op = ExtractedOperation(
         ncm="8481.80.95",
-        descricao="Válvula de controle de fluxo",
-        valor_lote_usd=50000.0,
-        qtd_conteineres=2,
+        description="Flow control valve",
+        batch_value_usd=50000.0,
+        container_count=2,
         incoterm="FOB",
-        porto_descarga="Santos",
-        armador="Maersk",
-        divergencias=["Divergência de peso"]
+        discharge_port="Santos",
+        carrier="Maersk",
+        discrepancies=["Weight discrepancy"],
     )
     assert op.ncm == "8481.80.95"
-    assert op.qtd_conteineres == 2
-    assert len(op.divergencias) == 1
+    assert op.container_count == 2
+    assert len(op.discrepancies) == 1
 
 
-def test_operacao_extraida_valor_negativo_erro():
-    erro_disparado = False
+def test_extracted_operation_negative_value_error():
+    error_raised = False
     try:
-        OperacaoExtraida(
+        ExtractedOperation(
             ncm="8481.80.95",
-            descricao="Item Inválido",
-            valor_lote_usd=-100.0
+            description="Invalid Item",
+            batch_value_usd=-100.0,
         )
     except ValidationError:
-        erro_disparado = True
-    assert erro_disparado, "Deveria lançar ValidationError para valor negativo"
+        error_raised = True
+    assert error_raised, "Should raise ValidationError for negative value"
 
 
-def test_mercado_ncm_com_tempos_canal():
-    mercado = MercadoNCM(
+def test_ncm_market_with_channel_times():
+    market = NCMMarket(
         ncm="8481.80.95",
-        periodo="12 meses",
-        origens_top=["Alemanha", "China"],
-        dias_chegada_desembaraco={"canal_verde": 3.0, "canal_vermelho": 16.0}
+        period="12 months",
+        top_origins=["Germany", "China"],
+        arrival_to_clearance_days={"green_channel": 3.0, "red_channel": 16.0},
     )
-    assert mercado.ncm == "8481.80.95"
-    assert mercado.dias_chegada_desembaraco["canal_verde"] == 3.0
+    assert market.ncm == "8481.80.95"
+    assert market.arrival_to_clearance_days["green_channel"] == 3.0
 
 
-def test_sugestao_atributos():
-    sugestao = SugestaoAtributos(
-        sugestoes={"ATT_14200": "07"},
-        incertos=["ATT_14186"]
+def test_attribute_suggestion():
+    suggestion = AttributeSuggestion(
+        suggestions={"ATT_14200": "07"},
+        uncertain=["ATT_14186"],
     )
-    assert sugestao.sugestoes["ATT_14200"] == "07"
-    assert "ATT_14186" in sugestao.incertos
+    assert suggestion.suggestions["ATT_14200"] == "07"
+    assert "ATT_14186" in suggestion.uncertain
 
 
-def test_tarifas_config_defaults():
-    cfg = TarifasConfig(
-        cambio_usd_brl=5.20,
-        free_time_demurrage_dias=7,
-        demurrage_diaria_usd=150.0
+def test_tariffs_config_defaults():
+    cfg = TariffsConfig(
+        exchange_rate_usd_brl=5.20,
+        free_time_demurrage_days=7,
+        demurrage_daily_usd=150.0,
     )
-    assert cfg.cambio_usd_brl == 5.20
-    assert cfg.free_time_demurrage_dias == 7
-    assert cfg.demurrage_diaria_usd == 150.0
+    assert cfg.exchange_rate_usd_brl == 5.20
+    assert cfg.free_time_demurrage_days == 7
+    assert cfg.demurrage_daily_usd == 150.0
 
 
-def test_plano_correcoes_aduaneiras():
-    from datawave.schemas import CorrecaoAduaneira, PlanoCorrecoesAduaneiras
-
-    corr = CorrecaoAduaneira(
+def test_customs_correction_plan():
+    corr = CustomsCorrection(
         id="CORR-01",
-        categoria="Documental",
-        problema_detectado="Divergência de peso de 450 kg entre BL e Packing List",
-        acao_prescrita="Solicitar retificação formal ao armador antes do registro da DUIMP",
-        prazo_limite="Antes do registro da DUIMP",
-        fundamento_legal="Art. 711 do Regulamento Aduaneiro",
-        risco_mitigado="Multa de 1% do valor aduaneiro e parametrização em canal vermelho"
+        category="Documentary",
+        detected_issue="450 kg weight discrepancy between BL and Packing List",
+        prescribed_action="Request formal rectification from carrier before DUIMP registration",
+        deadline="Before DUIMP registration",
+        legal_basis="Art. 711 of the Customs Regulation",
+        mitigated_risk="1% fine on customs value and red-channel parameterization",
     )
-    plano = PlanoCorrecoesAduaneiras(
-        total_pendencias=1,
-        bloqueia_duimp=True,
-        correcoes=[corr]
+    plan = CustomsCorrectionPlan(
+        total_pending=1,
+        blocks_duimp=True,
+        corrections=[corr],
     )
-    assert plano.total_pendencias == 1
-    assert plano.bloqueia_duimp is True
-    assert plano.correcoes[0].id == "CORR-01"
+    assert plan.total_pending == 1
+    assert plan.blocks_duimp is True
+    assert plan.corrections[0].id == "CORR-01"
 
 
 if __name__ == "__main__":
-    test_operacao_extraida_valida()
-    test_operacao_extraida_valor_negativo_erro()
-    test_mercado_ncm_com_tempos_canal()
-    test_sugestao_atributos()
-    test_tarifas_config_defaults()
-    test_plano_correcoes_aduaneiras()
-    print("test_schemas: todos os testes passaram com sucesso.")
-
+    test_valid_extracted_operation()
+    test_extracted_operation_negative_value_error()
+    test_ncm_market_with_channel_times()
+    test_attribute_suggestion()
+    test_tariffs_config_defaults()
+    test_customs_correction_plan()
+    print("test_schemas: all tests passed successfully.")

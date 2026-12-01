@@ -1,11 +1,10 @@
-"""Gerenciador de autenticação OAuth 2.0 e renovação de tokens para o MCP Logcomex.
+"""OAuth 2.0 authentication and token refresh manager for Logcomex MCP.
 
-Suporta:
-- Leitura estruturada dos tokens em C:\\Users\\Arthur\\.gemini\\antigravity\\mcp_oauth_tokens.json
-  e C:\\Users\\Arthur\\.mcp-auth\\mcp-remote-v1\\e82823be8b87682c8077bc598edc9e4c_tokens.json
-- Verificação precisa de expiração de token
-- Renovação automática (refresh_token grant) transparente
-- Fluxo de autorização PKCE local em porta 16951 para reautenticação com 1 clique
+Supports:
+- Structured token reading from mcp_oauth_tokens.json and mcp-remote token cache
+- Accurate token expiration checking
+- Transparent automatic refresh (refresh_token grant)
+- Local PKCE authorization flow on port 16951 for 1-click reauthentication
 """
 from __future__ import annotations
 
@@ -17,22 +16,18 @@ import logging
 import os
 from pathlib import Path
 import secrets
-import socket
-import threading
-import time
-from typing import Any, Dict, Optional, Tuple
 import urllib.parse
 import urllib.request
-import webbrowser
+from typing import Any, Dict, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
 _HERE = Path(__file__).resolve().parent
 _HOME = Path.home()
-ARQUIVO_PROJETO_TOKENS = Path(os.getenv("DATAWAVE_MCP_PROJECT_TOKENS", str(_HERE / "data" / "mcp_tokens.json")))
-ARQUIVO_GEMINI_TOKENS = Path(os.getenv("DATAWAVE_GEMINI_TOKENS_PATH", str(_HOME / ".gemini" / "antigravity" / "mcp_oauth_tokens.json")))
-ARQUIVO_MCP_REMOTE_TOKENS = Path(os.getenv("DATAWAVE_MCP_TOKENS_PATH", str(_HOME / ".mcp-auth" / "mcp-remote-v1" / "e82823be8b87682c8077bc598edc9e4c_tokens.json")))
-ARQUIVO_CLIENT_INFO = Path(os.getenv("DATAWAVE_MCP_CLIENT_INFO_PATH", str(_HOME / ".mcp-auth" / "mcp-remote-v1" / "e82823be8b87682c8077bc598edc9e4c_client_info.json")))
+PROJECT_TOKENS_FILE = Path(os.getenv("DATAWAVE_MCP_PROJECT_TOKENS", str(_HERE / "data" / "mcp_tokens.json")))
+GEMINI_TOKENS_FILE = Path(os.getenv("DATAWAVE_GEMINI_TOKENS_PATH", str(_HOME / ".gemini" / "antigravity" / "mcp_oauth_tokens.json")))
+MCP_REMOTE_TOKENS_FILE = Path(os.getenv("DATAWAVE_MCP_TOKENS_PATH", str(_HOME / ".mcp-auth" / "mcp-remote-v1" / "e82823be8b87682c8077bc598edc9e4c_tokens.json")))
+CLIENT_INFO_FILE = Path(os.getenv("DATAWAVE_MCP_CLIENT_INFO_PATH", str(_HOME / ".mcp-auth" / "mcp-remote-v1" / "e82823be8b87682c8077bc598edc9e4c_client_info.json")))
 
 MCP_TOKEN_ENDPOINT = "https://mcp.logcomex.ai/token"
 MCP_AUTHORIZE_ENDPOINT = "https://mcp.logcomex.ai/authorize"
@@ -41,31 +36,31 @@ CALLBACK_URL = f"http://127.0.0.1:{CALLBACK_PORT}/oauth/callback"
 DEFAULT_CLIENT_ID = "mcp_lKiShqe9ol8QDDixQUBsuQ"
 
 
-def carregar_dados_tokens() -> Dict[str, Any]:
-    """Carrega dados consolidados de token a partir de todas as fontes conhecidas (portátil para qualquer máquina)."""
-    resultado: Dict[str, Any] = {
+def load_token_data() -> Dict[str, Any]:
+    """Loads consolidated token data from all known sources (portable across machines)."""
+    result: Dict[str, Any] = {
         "access_token": None,
         "refresh_token": None,
         "expiry": None,
         "client_id": DEFAULT_CLIENT_ID,
-        "origem": None
+        "source": None,
     }
 
-    # 0. Variáveis de ambiente diretas (Docker, CI/CD ou outras máquinas)
+    # 0. Direct environment variables (Docker, CI/CD, or other machines)
     env_token = os.getenv("LOGCOMEX_ACCESS_TOKEN") or os.getenv("LOGCOMEX_MCP_TOKEN")
     if env_token:
-        resultado["access_token"] = env_token
-        resultado["origem"] = "ENV"
-        resultado["refresh_token"] = os.getenv("LOGCOMEX_REFRESH_TOKEN")
-        resultado["client_id"] = os.getenv("LOGCOMEX_CLIENT_ID", DEFAULT_CLIENT_ID)
-        return resultado
+        result["access_token"] = env_token
+        result["source"] = "ENV"
+        result["refresh_token"] = os.getenv("LOGCOMEX_REFRESH_TOKEN")
+        result["client_id"] = os.getenv("LOGCOMEX_CLIENT_ID", DEFAULT_CLIENT_ID)
+        return result
 
-    # 1. Arquivo portátil no diretório do projeto (data/mcp_tokens.json)
-    if ARQUIVO_PROJETO_TOKENS.exists():
+    # 1. Portable file in project directory (data/mcp_tokens.json)
+    if PROJECT_TOKENS_FILE.exists():
         try:
-            dados = json.loads(ARQUIVO_PROJETO_TOKENS.read_text(encoding="utf-8"))
-            if isinstance(dados, dict):
-                entry = dados.get("https://mcp.logcomex.ai") or dados.get("logcomex") or dados
+            data = json.loads(PROJECT_TOKENS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                entry = data.get("https://mcp.logcomex.ai") or data.get("logcomex") or data
                 if isinstance(entry, dict):
                     tok_obj = entry.get("token") if isinstance(entry.get("token"), dict) else entry
                     acc = tok_obj.get("access_token")
@@ -73,23 +68,23 @@ def carregar_dados_tokens() -> Dict[str, Any]:
                     exp = tok_obj.get("expiry")
                     cid = entry.get("client_id")
                     if acc:
-                        resultado["access_token"] = acc
-                        resultado["origem"] = str(ARQUIVO_PROJETO_TOKENS)
+                        result["access_token"] = acc
+                        result["source"] = str(PROJECT_TOKENS_FILE)
                     if ref:
-                        resultado["refresh_token"] = ref
+                        result["refresh_token"] = ref
                     if exp:
-                        resultado["expiry"] = exp
+                        result["expiry"] = exp
                     if cid:
-                        resultado["client_id"] = cid
+                        result["client_id"] = cid
         except Exception as exc:
-            logger.debug(f"Falha ao ler {ARQUIVO_PROJETO_TOKENS}: {exc}")
+            logger.debug(f"Failed to read {PROJECT_TOKENS_FILE}: {exc}")
 
-    # 2. Tentar arquivo Gemini / Antigravity
-    if not resultado["access_token"] and ARQUIVO_GEMINI_TOKENS.exists():
+    # 2. Try Gemini / Antigravity file
+    if not result["access_token"] and GEMINI_TOKENS_FILE.exists():
         try:
-            dados = json.loads(ARQUIVO_GEMINI_TOKENS.read_text(encoding="utf-8"))
-            if isinstance(dados, dict):
-                entry = dados.get("https://mcp.logcomex.ai") or dados.get("logcomex") or dados
+            data = json.loads(GEMINI_TOKENS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                entry = data.get("https://mcp.logcomex.ai") or data.get("logcomex") or data
                 if isinstance(entry, dict):
                     tok_obj = entry.get("token") if isinstance(entry.get("token"), dict) else entry
                     acc = tok_obj.get("access_token")
@@ -97,203 +92,203 @@ def carregar_dados_tokens() -> Dict[str, Any]:
                     exp = tok_obj.get("expiry")
                     cid = entry.get("client_id")
                     if acc:
-                        resultado["access_token"] = acc
-                        resultado["origem"] = str(ARQUIVO_GEMINI_TOKENS)
-                    if ref and not resultado["refresh_token"]:
-                        resultado["refresh_token"] = ref
-                    if exp and not resultado["expiry"]:
-                        resultado["expiry"] = exp
+                        result["access_token"] = acc
+                        result["source"] = str(GEMINI_TOKENS_FILE)
+                    if ref and not result["refresh_token"]:
+                        result["refresh_token"] = ref
+                    if exp and not result["expiry"]:
+                        result["expiry"] = exp
                     if cid:
-                        resultado["client_id"] = cid
+                        result["client_id"] = cid
         except Exception as exc:
-            logger.debug(f"Falha ao ler {ARQUIVO_GEMINI_TOKENS}: {exc}")
+            logger.debug(f"Failed to read {GEMINI_TOKENS_FILE}: {exc}")
 
-    # 3. Tentar arquivo mcp-remote
-    if not resultado["access_token"] and ARQUIVO_MCP_REMOTE_TOKENS.exists():
+    # 3. Try mcp-remote file
+    if not result["access_token"] and MCP_REMOTE_TOKENS_FILE.exists():
         try:
-            dados = json.loads(ARQUIVO_MCP_REMOTE_TOKENS.read_text(encoding="utf-8"))
-            if isinstance(dados, dict):
-                acc = dados.get("access_token")
-                ref = dados.get("refresh_token")
-                exp_in = dados.get("expires_in")
-                if acc and not resultado["access_token"]:
-                    resultado["access_token"] = acc
-                    resultado["origem"] = str(ARQUIVO_MCP_REMOTE_TOKENS)
-                if ref and not resultado["refresh_token"]:
-                    resultado["refresh_token"] = ref
-                if exp_in and not resultado["expiry"]:
-                    mtime = ARQUIVO_MCP_REMOTE_TOKENS.stat().st_mtime
+            data = json.loads(MCP_REMOTE_TOKENS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                acc = data.get("access_token")
+                ref = data.get("refresh_token")
+                exp_in = data.get("expires_in")
+                if acc and not result["access_token"]:
+                    result["access_token"] = acc
+                    result["source"] = str(MCP_REMOTE_TOKENS_FILE)
+                if ref and not result["refresh_token"]:
+                    result["refresh_token"] = ref
+                if exp_in and not result["expiry"]:
+                    mtime = MCP_REMOTE_TOKENS_FILE.stat().st_mtime
                     exp_dt = datetime.datetime.fromtimestamp(mtime, datetime.timezone.utc) + datetime.timedelta(seconds=int(exp_in))
-                    resultado["expiry"] = exp_dt.isoformat()
+                    result["expiry"] = exp_dt.isoformat()
         except Exception as exc:
-            logger.debug(f"Falha ao ler {ARQUIVO_MCP_REMOTE_TOKENS}: {exc}")
+            logger.debug(f"Failed to read {MCP_REMOTE_TOKENS_FILE}: {exc}")
 
-    # 4. Tentar client_info do mcp-remote
-    if ARQUIVO_CLIENT_INFO.exists():
+    # 4. Try mcp-remote client_info
+    if CLIENT_INFO_FILE.exists():
         try:
-            dados = json.loads(ARQUIVO_CLIENT_INFO.read_text(encoding="utf-8"))
-            if isinstance(dados, dict) and dados.get("client_id"):
-                resultado["client_id"] = dados["client_id"]
+            data = json.loads(CLIENT_INFO_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("client_id"):
+                result["client_id"] = data["client_id"]
         except Exception:
             pass
 
-    return resultado
+    return result
 
 
-def token_esta_expirado(dados: Dict[str, Any], margem_segundos: int = 60) -> bool:
-    """Verifica se o token já expirou ou está prestes a expirar."""
-    if not dados.get("access_token"):
+def is_token_expired(data: Dict[str, Any], margin_seconds: int = 60) -> bool:
+    """Checks whether the token has expired or is about to expire."""
+    if not data.get("access_token"):
         return True
-    expiry_str = dados.get("expiry")
+    expiry_str = data.get("expiry")
     if not expiry_str:
         return False
     try:
         dt_exp = datetime.datetime.fromisoformat(expiry_str.replace("Z", "+00:00"))
-        agora = datetime.datetime.now(datetime.timezone.utc)
-        return (dt_exp - agora).total_seconds() < margem_segundos
+        now = datetime.datetime.now(datetime.timezone.utc)
+        return (dt_exp - now).total_seconds() < margin_seconds
     except Exception:
         return False
 
 
-def salvar_tokens_renovados(
+def save_refreshed_tokens(
     access_token: str,
     refresh_token: Optional[str] = None,
     expires_in: int = 3600,
-    client_id: Optional[str] = None
+    client_id: Optional[str] = None,
 ) -> None:
-    """Salva os novos tokens em todos os locais reconhecidos pelo ambiente (portátil no projeto)."""
-    agora = datetime.datetime.now(datetime.timezone.utc)
-    expiry_iso = (agora + datetime.timedelta(seconds=expires_in)).isoformat()
+    """Saves new tokens to all recognized environment locations (portable in project)."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    expiry_iso = (now + datetime.timedelta(seconds=expires_in)).isoformat()
     cid = client_id or DEFAULT_CLIENT_ID
 
-    # 1. Salvar no arquivo portátil do projeto (data/mcp_tokens.json)
+    # 1. Save to portable project file (data/mcp_tokens.json)
     try:
-        ARQUIVO_PROJETO_TOKENS.parent.mkdir(parents=True, exist_ok=True)
-        dados_proj = {
+        PROJECT_TOKENS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        proj_data = {
             "https://mcp.logcomex.ai": {
                 "client_id": cid,
                 "token": {
                     "access_token": access_token,
                     "token_type": "Bearer",
                     "refresh_token": refresh_token,
-                    "expiry": expiry_iso
+                    "expiry": expiry_iso,
                 },
-                "token_url": MCP_TOKEN_ENDPOINT
+                "token_url": MCP_TOKEN_ENDPOINT,
             }
         }
-        ARQUIVO_PROJETO_TOKENS.write_text(json.dumps(dados_proj, indent=2), encoding="utf-8")
-        logger.info(f"Tokens atualizados no arquivo do projeto: {ARQUIVO_PROJETO_TOKENS}")
+        PROJECT_TOKENS_FILE.write_text(json.dumps(proj_data, indent=2), encoding="utf-8")
+        logger.info(f"Tokens updated in project file: {PROJECT_TOKENS_FILE}")
     except Exception as exc:
-        logger.debug(f"Erro ao salvar em {ARQUIVO_PROJETO_TOKENS}: {exc}")
+        logger.debug(f"Error saving to {PROJECT_TOKENS_FILE}: {exc}")
 
-    # 2. Salvar no mcp_oauth_tokens.json do Antigravity
+    # 2. Save to Antigravity mcp_oauth_tokens.json
     try:
-        ARQUIVO_GEMINI_TOKENS.parent.mkdir(parents=True, exist_ok=True)
-        dados_gemini = {}
-        if ARQUIVO_GEMINI_TOKENS.exists():
+        GEMINI_TOKENS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        gemini_data = {}
+        if GEMINI_TOKENS_FILE.exists():
             try:
-                dados_gemini = json.loads(ARQUIVO_GEMINI_TOKENS.read_text(encoding="utf-8"))
+                gemini_data = json.loads(GEMINI_TOKENS_FILE.read_text(encoding="utf-8"))
             except Exception:
-                dados_gemini = {}
+                gemini_data = {}
 
-        dados_gemini["https://mcp.logcomex.ai"] = {
+        gemini_data["https://mcp.logcomex.ai"] = {
             "client_id": cid,
             "token": {
                 "access_token": access_token,
                 "token_type": "Bearer",
                 "refresh_token": refresh_token,
-                "expiry": expiry_iso
+                "expiry": expiry_iso,
             },
-            "token_url": MCP_TOKEN_ENDPOINT
+            "token_url": MCP_TOKEN_ENDPOINT,
         }
-        ARQUIVO_GEMINI_TOKENS.write_text(json.dumps(dados_gemini, indent=2), encoding="utf-8")
-        logger.info(f"Tokens atualizados em {ARQUIVO_GEMINI_TOKENS}")
+        GEMINI_TOKENS_FILE.write_text(json.dumps(gemini_data, indent=2), encoding="utf-8")
+        logger.info(f"Tokens updated in {GEMINI_TOKENS_FILE}")
     except Exception as exc:
-        logger.warning(f"Erro ao salvar em {ARQUIVO_GEMINI_TOKENS}: {exc}")
+        logger.warning(f"Error saving to {GEMINI_TOKENS_FILE}: {exc}")
 
-    # 3. Salvar no e82823be8b87682c8077bc598edc9e4c_tokens.json do mcp-remote
+    # 3. Save to mcp-remote tokens JSON
     try:
-        ARQUIVO_MCP_REMOTE_TOKENS.parent.mkdir(parents=True, exist_ok=True)
-        dados_remote = {
+        MCP_REMOTE_TOKENS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        remote_data = {
             "access_token": access_token,
             "token_type": "Bearer",
             "refresh_token": refresh_token,
-            "expires_in": expires_in
+            "expires_in": expires_in,
         }
-        ARQUIVO_MCP_REMOTE_TOKENS.write_text(json.dumps(dados_remote, indent=2), encoding="utf-8")
-        logger.info(f"Tokens atualizados em {ARQUIVO_MCP_REMOTE_TOKENS}")
+        MCP_REMOTE_TOKENS_FILE.write_text(json.dumps(remote_data, indent=2), encoding="utf-8")
+        logger.info(f"Tokens updated in {MCP_REMOTE_TOKENS_FILE}")
     except Exception as exc:
-        logger.warning(f"Erro ao salvar em {ARQUIVO_MCP_REMOTE_TOKENS}: {exc}")
+        logger.warning(f"Error saving to {MCP_REMOTE_TOKENS_FILE}: {exc}")
 
 
-def renovar_token_refresh(
+def refresh_access_token(
     refresh_token: Optional[str] = None,
-    client_id: Optional[str] = None
+    client_id: Optional[str] = None,
 ) -> Optional[str]:
-    """Executa a renovação do access_token utilizando o refresh_token."""
-    dados = carregar_dados_tokens()
-    rtok = refresh_token or dados.get("refresh_token")
-    cid = client_id or dados.get("client_id") or DEFAULT_CLIENT_ID
+    """Refreshes the access_token using the refresh_token."""
+    data = load_token_data()
+    rtok = refresh_token or data.get("refresh_token")
+    cid = client_id or data.get("client_id") or DEFAULT_CLIENT_ID
 
     if not rtok:
-        logger.warning("Nenhum refresh_token disponível para renovação automática.")
+        logger.warning("No refresh_token available for automatic renewal.")
         return None
 
-    corpo_requisicao = urllib.parse.urlencode({
+    request_body = urllib.parse.urlencode({
         "grant_type": "refresh_token",
         "refresh_token": rtok,
-        "client_id": cid
+        "client_id": cid,
     }).encode("utf-8")
 
     req = urllib.request.Request(
         MCP_TOKEN_ENDPOINT,
-        data=corpo_requisicao,
+        data=request_body,
         headers={
             "Content-Type": "application/x-www-form-urlencoded",
-            "User-Agent": "DataWave-Client/1.0"
-        }
+            "User-Agent": "DataWave-Client/1.0",
+        },
     )
 
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
-            resposta = json.loads(resp.read().decode("utf-8"))
-            novo_acc = resposta.get("access_token")
-            novo_ref = resposta.get("refresh_token") or rtok
-            exp_in = int(resposta.get("expires_in", 3600))
-            if novo_acc:
-                salvar_tokens_renovados(novo_acc, novo_ref, exp_in, cid)
-                logger.info("Token OAuth Logcomex renovado com sucesso via refresh_token.")
-                return novo_acc
+            response = json.loads(resp.read().decode("utf-8"))
+            new_acc = response.get("access_token")
+            new_ref = response.get("refresh_token") or rtok
+            exp_in = int(response.get("expires_in", 3600))
+            if new_acc:
+                save_refreshed_tokens(new_acc, new_ref, exp_in, cid)
+                logger.info("Logcomex OAuth token refreshed successfully via refresh_token.")
+                return new_acc
     except Exception as exc:
-        logger.warning(f"Falha ao renovar token OAuth Logcomex: {exc}")
+        logger.warning(f"Failed to refresh Logcomex OAuth token: {exc}")
         return None
     return None
 
 
-def obter_token_valido(forcar_refresh: bool = False) -> Tuple[Optional[str], Dict[str, Any]]:
-    """Recupera o token de acesso válido, renovando se necessário sem descartar credencial ativa."""
-    dados = carregar_dados_tokens()
-    acc = dados.get("access_token")
+def get_valid_token(force_refresh: bool = False) -> Tuple[Optional[str], Dict[str, Any]]:
+    """Retrieves a valid access token, refreshing if needed without discarding active credentials."""
+    data = load_token_data()
+    acc = data.get("access_token")
 
     if not acc:
-        return None, {"status": "SEM_TOKEN", "mensagem": "Nenhum token configurado."}
+        return None, {"status": "NO_TOKEN", "message": "No token configured."}
 
-    if forcar_refresh or token_esta_expirado(dados):
-        logger.info("Token MCP Logcomex próximo da expiração. Tentando renovação automática...")
-        novo_acc = renovar_token_refresh(dados.get("refresh_token"), dados.get("client_id"))
-        if novo_acc:
-            return novo_acc, {"status": "RENOVADO", "mensagem": "Token renovado com sucesso via refresh_token."}
+    if force_refresh or is_token_expired(data):
+        logger.info("Logcomex MCP token near expiration. Attempting automatic refresh...")
+        new_acc = refresh_access_token(data.get("refresh_token"), data.get("client_id"))
+        if new_acc:
+            return new_acc, {"status": "REFRESHED", "message": "Token refreshed successfully via refresh_token."}
         else:
-            # Não descarta o access_token existente: mantém para validação direta em chamadas HTTP
-            return acc, {"status": "VALIDO_EXISTENTE", "mensagem": "Utilizando access_token com fallback transparente."}
+            # Keep existing access_token for direct validation in HTTP calls
+            return acc, {"status": "VALID_EXISTING", "message": "Using existing access_token with transparent fallback."}
 
-    return acc, {"status": "VALIDO", "mensagem": "Token ativo e válido."}
+    return acc, {"status": "VALID", "message": "Token active and valid."}
 
 
-def gerar_url_autorizacao(client_id: Optional[str] = None) -> Tuple[str, str, str]:
-    """Gera os parâmetros PKCE e a URL para o usuário autorizar o app no navegador.
+def generate_authorization_url(client_id: Optional[str] = None) -> Tuple[str, str, str]:
+    """Generates PKCE parameters and URL for browser authorization.
 
-    Retorna: (auth_url, code_verifier, state)
+    Returns: (auth_url, code_verifier, state)
     """
     cid = client_id or DEFAULT_CLIENT_ID
     code_verifier = secrets.token_urlsafe(64)
@@ -310,46 +305,46 @@ def gerar_url_autorizacao(client_id: Optional[str] = None) -> Tuple[str, str, st
         "scope": "mcp:chat:agents mcp:chat:free offline_access",
         "state": state,
         "prompt": "consent",
-        "resource": "https://mcp.logcomex.ai/"
+        "resource": "https://mcp.logcomex.ai/",
     }
     auth_url = f"{MCP_AUTHORIZE_ENDPOINT}?{urllib.parse.urlencode(params)}"
     return auth_url, code_verifier, state
 
 
-def trocar_codigo_por_token(
+def exchange_code_for_token(
     code: str,
     code_verifier: str,
-    client_id: Optional[str] = None
+    client_id: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """Troca o authorization code pelo par de tokens OAuth (access_token + refresh_token)."""
+    """Exchanges the authorization code for an OAuth token pair (access_token + refresh_token)."""
     cid = client_id or DEFAULT_CLIENT_ID
-    corpo = urllib.parse.urlencode({
+    body = urllib.parse.urlencode({
         "grant_type": "authorization_code",
         "code": code,
         "code_verifier": code_verifier,
         "client_id": cid,
-        "redirect_uri": CALLBACK_URL
+        "redirect_uri": CALLBACK_URL,
     }).encode("utf-8")
 
     req = urllib.request.Request(
         MCP_TOKEN_ENDPOINT,
-        data=corpo,
+        data=body,
         headers={
             "Content-Type": "application/x-www-form-urlencoded",
-            "User-Agent": "DataWave-Client/1.0"
-        }
+            "User-Agent": "DataWave-Client/1.0",
+        },
     )
 
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
-            resposta = json.loads(resp.read().decode("utf-8"))
-            acc = resposta.get("access_token")
-            ref = resposta.get("refresh_token")
-            exp_in = int(resposta.get("expires_in", 3600))
+            response = json.loads(resp.read().decode("utf-8"))
+            acc = response.get("access_token")
+            ref = response.get("refresh_token")
+            exp_in = int(response.get("expires_in", 3600))
             if acc:
-                salvar_tokens_renovados(acc, ref, exp_in, cid)
-                return resposta
+                save_refreshed_tokens(acc, ref, exp_in, cid)
+                return response
     except Exception as exc:
-        logger.error(f"Erro ao trocar código por token OAuth: {exc}")
+        logger.error(f"Error exchanging code for OAuth token: {exc}")
         return None
     return None

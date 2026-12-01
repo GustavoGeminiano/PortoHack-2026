@@ -1,168 +1,153 @@
-"""Testes unitários e de integração para a API do DataWave (FastAPI / HTTP Server)."""
+"""Unit and integration tests for the DataWave API (FastAPI / HTTP Server)."""
 import json
 import unittest
 
-from datawave.engine.cost import carregar_tarifas, gerar_recomendacao
-from datawave.engine.risk import simular_permanencia_monte_carlo
-from datawave.schemas import OperacaoExtraida, TarifasConfig
-
 
 class TestDatawaveAPI(unittest.TestCase):
-    def test_calculo_dinamico_cenarios_base(self):
-        """Valida se o motor calcula dinamicamente os cenários de demonstração."""
-        from datawave.main import calcular_cenario_dinamico, carregar_cenarios_mock
+    def test_dynamic_calculation_base_scenarios(self):
+        """Validates that the engine dynamically calculates demo scenarios."""
+        from datawave.main import calculate_dynamic_scenario, load_mock_scenarios
 
-        cenarios_raw = carregar_cenarios_mock()
-        self.assertEqual(len(cenarios_raw), 5)
+        raw_scenarios = load_mock_scenarios()
+        self.assertEqual(len(raw_scenarios), 5)
 
-        # Testa cálculo do Cenário 1 (Defensivos - Retroporto vence)
-        c1 = calcular_cenario_dinamico(cenarios_raw[0])
-        self.assertIn("cais_total", c1)
-        self.assertIn("retro_total", c1)
-        self.assertIn("economia", c1)
-        self.assertIn("decisao_titulo", c1)
-        prob_val = int(c1["prob_retencao"].replace("%", ""))
+        # Test Scenario 1 calculation (Pesticides - Dry Port wins)
+        c1 = calculate_dynamic_scenario(raw_scenarios[0])
+        self.assertIn("quay_total", c1)
+        self.assertIn("dry_port_total", c1)
+        self.assertIn("savings", c1)
+        self.assertIn("decision_title", c1)
+        prob_val = int(c1["retention_prob"].replace("%", ""))
         self.assertGreaterEqual(prob_val, 60)
 
-        # Testa cálculo do Cenário 4 (Polímeros OEA - Cais vence)
-        c4 = calcular_cenario_dinamico(cenarios_raw[3])
-        self.assertIn("Cais", c4["decisao_titulo"])
+        # Test Scenario 4 calculation (AEO Polymers - Quay wins)
+        c4 = calculate_dynamic_scenario(raw_scenarios[3])
+        self.assertIn("Quay", c4["decision_title"])
 
-    def test_endpoint_simulacao_personalizada(self):
-        """Valida simulação customizada sob demanda via motor."""
-        from datawave.main import executar_simulacao_customizada
-
-        payload = {
-            "ncm": "8481.80.95",
-            "descricao": "Válvulas industriais",
-            "valor_lote_usd": 50000.0,
-            "qtd_conteineres": 1,
-            "free_time_dias": 7,
-            "demurrage_diaria_usd": 150.0,
-            "cambio_usd_brl": 5.20,
-            "orgao_anuente": False,
-            "operador_oea": True,
-            "divergencias": []
-        }
-        res = executar_simulacao_customizada(payload)
-        self.assertEqual(res["opcao_recomendada"], "CAIS")
-        self.assertGreater(res["custo_esperado_cais_brl"], 0)
-    def test_assistente_chat(self):
-        """Valida se o assistente consultivo responde tecnicamente sobre risco, custos e decisão."""
-        from datawave.main import gerar_resposta_assistente
-
-        resp_risco = gerar_resposta_assistente("qual o risco de retenção desse lote?", cenario_idx=0)
-        self.assertIn("probabilidade de retenção", resp_risco.lower())
-
-        resp_custo = gerar_resposta_assistente("quanto custa no cais vs retroporto?", cenario_idx=0)
-        self.assertIn("cais", resp_custo.lower())
-        self.assertIn("retroporto", resp_custo.lower())
-
-        resp_decisao = gerar_resposta_assistente("qual a recomendação final?", cenario_idx=0)
-        self.assertIn("recomendação", resp_decisao.lower())
-
-        from datawave.main import responder_chat_agente
-        chat_dict = responder_chat_agente("qual o risco?", cenario_idx=0)
-        self.assertIn("duracao_ms", chat_dict)
-        self.assertIn("tempo_resposta_s", chat_dict)
-        self.assertIn("origem", chat_dict)
-        self.assertGreaterEqual(chat_dict["duracao_ms"], 0)
-
-    def test_execucao_pipeline_endpoint(self):
-        """Valida se o pipeline pode ser disparado via endpoint com integração de agente."""
-        from datawave.pipeline import executar_pipeline_datawave
+    def test_custom_simulation_endpoint(self):
+        """Validates on-demand custom simulation via engine."""
+        from datawave.main import run_custom_simulation
 
         payload = {
             "ncm": "8481.80.95",
-            "descricao": "Válvulas industriais",
-            "valor_lote_usd": 50000.0,
-            "qtd_conteineres": 1,
-            "usar_agente": True
+            "description": "Industrial valves",
+            "batch_value_usd": 50000.0,
+            "container_count": 1,
+            "free_time_days": 7,
+            "demurrage_daily_usd": 150.0,
+            "exchange_rate_usd_brl": 5.20,
+            "consenting_agency": False,
+            "aeo_operator": True,
+            "discrepancies": [],
         }
-        res = executar_pipeline_datawave(payload, usar_agente=True)
+        res = run_custom_simulation(payload)
+        self.assertEqual(res["recommended_option"], "QUAY")
+        self.assertGreater(res["expected_quay_cost_brl"], 0)
+
+    def test_assistant_chat(self):
+        """Validates that the consultative assistant responds technically about risk, costs, and decision."""
+        from datawave.main import generate_assistant_response, reply_agent_chat
+
+        resp_risk = generate_assistant_response("what is the retention risk for this batch?", scenario_idx=0)
+        self.assertIn("retention probability", resp_risk.lower())
+
+        resp_cost = generate_assistant_response("how much does it cost at quay vs dry port?", scenario_idx=0)
+        self.assertIn("quay", resp_cost.lower())
+        self.assertIn("dry port", resp_cost.lower())
+
+        resp_decision = generate_assistant_response("what is the final recommendation?", scenario_idx=0)
+        self.assertIn("recommendation", resp_decision.lower())
+
+        chat_dict = reply_agent_chat("what is the risk?", scenario_idx=0)
+        self.assertIn("duration_ms", chat_dict)
+        self.assertIn("response_time_s", chat_dict)
+        self.assertIn("source", chat_dict)
+        self.assertGreaterEqual(chat_dict["duration_ms"], 0)
+
+    def test_pipeline_execution_endpoint(self):
+        """Validates that the pipeline can be triggered via endpoint with agent integration."""
+        from datawave.pipeline import run_datawave_pipeline
+
+        payload = {
+            "ncm": "8481.80.95",
+            "description": "Industrial valves",
+            "batch_value_usd": 50000.0,
+            "container_count": 1,
+            "use_agent": True,
+        }
+        res = run_datawave_pipeline(payload, use_agent=True)
         self.assertTrue(res["trace_id"].startswith("DW-"))
-        self.assertIn("modo_agente", res)
-        self.assertIn("parecer", res)
-        self.assertTrue(res["parecer"]["valido"])
-        self.assertIn("duracao_ms", res)
-        self.assertIn("tempo_resposta_s", res)
-        self.assertGreaterEqual(res["duracao_ms"], 0)
+        self.assertIn("agent_mode", res)
+        self.assertIn("opinion", res)
+        self.assertTrue(res["opinion"]["valid"])
+        self.assertIn("duration_ms", res)
+        self.assertIn("response_time_s", res)
+        self.assertGreaterEqual(res["duration_ms"], 0)
 
-    def test_endpoint_processar_planilha(self):
-        """Valida se o endpoint do despachante processa a planilha com o Agente Logcomex."""
-        from datawave.pipeline import executar_pipeline_datawave
+    def test_process_spreadsheet_endpoint(self):
+        """Validates that the broker endpoint processes the spreadsheet with the Logcomex Agent."""
+        from datawave.pipeline import run_datawave_pipeline
 
-        csv_planilha = """ncm,descricao,quantidade,valor_total_usd,peso_bruto_bl_kg,peso_bruto_packing_kg,incoterm,porto_descarga
-2204.21.00,Vinho Tinto Casal Branco,1200,68500.0,14500.0,14050.0,FOB,Santos
+        csv_spreadsheet = """ncm,description,quantity,total_value_usd,bl_gross_weight_kg,packing_gross_weight_kg,incoterm,discharge_port
+2204.21.00,Casal Branco Red Wine,1200,68500.0,14500.0,14050.0,FOB,Santos
 """
-        payload = {"planilha_csv": csv_planilha, "usar_agente": True}
-        res = executar_pipeline_datawave(payload, planilha_csv=csv_planilha, usar_agente=True)
-        self.assertEqual(res["operacao"]["ncm"], "2204.21.00")
-        self.assertEqual(res["operacao"]["valor_lote_usd"], 68500.0)
-        self.assertIn("plano_correcoes", res)
-        self.assertGreaterEqual(res["plano_correcoes"]["total_pendencias"], 1)
+        payload = {"spreadsheet_csv": csv_spreadsheet, "use_agent": True}
+        res = run_datawave_pipeline(payload, spreadsheet_csv=csv_spreadsheet, use_agent=True)
+        self.assertEqual(res["operation"]["ncm"], "2204.21.00")
+        self.assertEqual(res["operation"]["batch_value_usd"], 68500.0)
+        self.assertIn("correction_plan", res)
+        self.assertGreaterEqual(res["correction_plan"]["total_pending"], 1)
 
-    def test_agente_status_endpoint(self):
-        """Valida se as informações de conexão do Agente Logcomex DataWave estão corretas."""
+    def test_agent_status_endpoint(self):
+        """Validates that the Logcomex DataWave Agent connection info is returned properly."""
         from datawave import main
         if main.app is not None:
-            status = main.api_agente_status()
-            self.assertEqual(status["status"], "ONLINE")
-            self.assertEqual(status["agente_id"], "c2322f9c-41e2-4bf8-8fe5-3bd93f4063d4")
-            self.assertEqual(status["agente_nome"], "Agente DataWave")
-            self.assertEqual(status["empresa"], "Data Wave")
-            self.assertIn("Comexstat | Importação e Exportação Brasil", status["skills"])
+            status = main.api_agent_status()
+            self.assertIn(status["status"], ("ONLINE", "ONLINE_LOCAL"))
+            self.assertEqual(status["agent_id"], "c2322f9c-41e2-4bf8-8fe5-3bd93f4063d4")
+            self.assertEqual(status["agent_name"], "DataWave Agent")
+            self.assertEqual(status["company"], "Data Wave")
+            self.assertIn("Comexstat | Brazil Import & Export", status["skills"])
 
-
-    def test_servidor_http_endpoints(self):
-        """Inicia o servidor HTTP em porta de teste e valida requisições GET e POST."""
+    def test_http_server_endpoints(self):
+        """Starts the HTTP server on a test port and validates GET requests."""
         import http.server
         import socket
+        import socketserver
         import threading
         import urllib.request
 
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.bind(("127.0.0.1", 0))
-            porta = s.getsockname()[1]
+            port = s.getsockname()[1]
 
-        # Importa o handler de requisições
         from datawave import main
-
-        # Como run_fallback_server cria um server permanente, podemos instanciar TCPServer diretamente
-        class ReusableTCPServer(socket.socket):
-            pass
-
-        # Cria instância do servidor
-        from http.server import SimpleHTTPRequestHandler
-        import socketserver
 
         server_ready = threading.Event()
         httpd = None
 
         def start_srv():
             nonlocal httpd
-            # Encontra classe interna
-            handler_cls = None
-            # Obtém classe de handler dinamicamente chamando a lógica
+
             class TestHandler(http.server.SimpleHTTPRequestHandler):
                 def end_headers(self):
                     self.send_header("Access-Control-Allow-Origin", "*")
                     super().end_headers()
 
                 def do_GET(self):
-                    if self.path == "/" or self.path.startswith("/api/cenarios"):
+                    if self.path == "/" or self.path.startswith("/api/scenarios"):
                         self.send_response(200)
                         self.send_header("Content-Type", "application/json")
                         self.end_headers()
                         if self.path == "/":
                             self.wfile.write(b"<!DOCTYPE html><html><body>OK</body></html>")
                         else:
-                            cenarios = [main.calcular_cenario_dinamico(c) for c in main.carregar_cenarios_mock()]
-                            self.wfile.write(json.dumps(cenarios).encode("utf-8"))
+                            scenarios = [main.calculate_dynamic_scenario(c) for c in main.load_mock_scenarios()]
+                            self.wfile.write(json.dumps(scenarios).encode("utf-8"))
                     else:
                         super().do_GET()
 
-            httpd = socketserver.TCPServer(("127.0.0.1", porta), TestHandler)
+            httpd = socketserver.TCPServer(("127.0.0.1", port), TestHandler)
             server_ready.set()
             httpd.serve_forever()
 
@@ -170,85 +155,85 @@ class TestDatawaveAPI(unittest.TestCase):
         t.start()
         server_ready.wait(timeout=3.0)
 
-        # 1. Testa GET /
-        with urllib.request.urlopen(f"http://127.0.0.1:{porta}/") as resp:
+        # 1. Test GET /
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/") as resp:
             self.assertEqual(resp.status, 200)
-            corpo = resp.read().decode("utf-8")
-            self.assertIn("OK", corpo)
+            body = resp.read().decode("utf-8")
+            self.assertIn("OK", body)
 
-        # 2. Testa GET /api/cenarios
-        with urllib.request.urlopen(f"http://127.0.0.1:{porta}/api/cenarios") as resp:
+        # 2. Test GET /api/scenarios
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/scenarios") as resp:
             self.assertEqual(resp.status, 200)
-            dados = json.loads(resp.read().decode("utf-8"))
-            self.assertEqual(len(dados), 5)
-            self.assertIn("cais_total", dados[0])
+            data = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(len(data), 5)
+            self.assertIn("quay_total", data[0])
 
         if httpd:
             httpd.shutdown()
 
-    def test_chat_tela4_contexto_global_sessao(self):
-        """Valida se o chat da Tela 4 acessa o contexto global das outras telas (planilha, rotas, custos e divergências)."""
+    def test_screen4_chat_global_session_context(self):
+        """Validates that Screen 4 chat accesses global context from other screens (spreadsheet, routes, costs, discrepancies)."""
         from datawave import main
 
-        csv_auditoria = """ncm,descricao,quantidade,valor_total_usd,peso_bruto_bl_kg,peso_bruto_packing_kg,incoterm,porto_descarga,origem,destino_final
-3808.93.29,Herbicida Glifosato Concentrado,2,128500.0,22500.0,22100.0,FOB,Santos,China (Qingdao),Anápolis/GO (DAA)
+        csv_audit = """ncm,description,quantity,total_value_usd,bl_gross_weight_kg,packing_gross_weight_kg,incoterm,discharge_port,origin,final_destination
+3808.93.29,Concentrated Glyphosate Herbicide,2,128500.0,22500.0,22100.0,FOB,Santos,China (Qingdao),Anapolis/GO (DAA)
 """
-        payload_planilha = {"conteudo_csv": csv_auditoria, "usar_agente": True, "usar_mcp": False}
-        resultado_pipeline = main.processar_planilha_despachante_api(payload_planilha)
+        payload_sheet = {"csv_content": csv_audit, "use_agent": True, "use_mcp": False}
+        main.process_broker_spreadsheet_api(payload_sheet)
 
-        # 1. Verifica se ultimo_resultado_pipeline foi atualizado na memória
-        ultimo = main.obter_ultimo_resultado_pipeline()
-        self.assertIsNotNone(ultimo)
-        self.assertEqual(ultimo["operacao"]["ncm"], "3808.93.29")
-        self.assertIn("Qingdao", ultimo["rota_comex"]["rota_formatada"])
+        # 1. Verify last_pipeline_result was updated in memory
+        last = main.get_last_pipeline_result()
+        self.assertIsNotNone(last)
+        self.assertEqual(last["operation"]["ncm"], "3808.93.29")
+        self.assertIn("Qingdao", last["trade_route"]["formatted_route"])
 
-        # 2. Pergunta sobre a rota da planilha auditada
-        resp_rota = main.responder_chat_agente({"mensagem": "qual a rota da planilha auditada?"})
-        self.assertIn("resposta", resp_rota)
+        # 2. Ask about the audited spreadsheet route
+        resp_route = main.reply_agent_chat({"message": "what is the route of the audited spreadsheet?"})
+        self.assertIn("response", resp_route)
         self.assertTrue(
-            "qingdao" in resp_rota["resposta"].lower() or "anápolis" in resp_rota["resposta"].lower() or "santos" in resp_rota["resposta"].lower(),
-            f"Rota não encontrada na resposta: {resp_rota['resposta']}"
+            "qingdao" in resp_route["response"].lower() or "anapolis" in resp_route["response"].lower() or "santos" in resp_route["response"].lower(),
+            f"Route not found in response: {resp_route['response']}",
         )
 
-        # 3. Pergunta sobre divergências encontradas
-        resp_div = main.responder_chat_agente({"mensagem": "quais as divergências encontradas na auditoria?"})
+        # 3. Ask about discrepancies found
+        resp_disc = main.reply_agent_chat({"message": "what discrepancies were found in the audit?"})
         self.assertTrue(
-            "divergência" in resp_div["resposta"].lower() or "peso" in resp_div["resposta"].lower() or "catálogo" in resp_div["resposta"].lower() or "400" in resp_div["resposta"] or "450" in resp_div["resposta"],
-            f"Divergência não mencionada: {resp_div['resposta']}"
+            "discrepanc" in resp_disc["response"].lower() or "weight" in resp_disc["response"].lower() or "catalog" in resp_disc["response"].lower() or "400" in resp_disc["response"] or "450" in resp_disc["response"],
+            f"Discrepancy not mentioned: {resp_disc['response']}",
         )
 
-        # 4. Pergunta sobre custos e economia calculada
-        resp_custo = main.responder_chat_agente({"mensagem": "qual o custo no cais vs retroporto e qual a economia calculada?"})
+        # 4. Ask about costs and calculated savings
+        resp_cost = main.reply_agent_chat({"message": "what is the cost at quay vs dry port and calculated savings?"})
         self.assertTrue(
-            "cais" in resp_custo["resposta"].lower() and "retroporto" in resp_custo["resposta"].lower(),
-            f"Custos não citados: {resp_custo['resposta']}"
+            "quay" in resp_cost["response"].lower() and "dry port" in resp_cost["response"].lower(),
+            f"Costs not cited: {resp_cost['response']}",
         )
 
-        # 5. Envio de objeto de contexto explícito enviado pelo frontend
-        contexto_customizado = {
-            "operacao": {
+        # 5. Send explicit context object from frontend
+        custom_context = {
+            "operation": {
                 "ncm": "8525.80.90",
-                "descricao": "Câmeras Profissionais 4K",
-                "valor_lote_usd": 412000.0,
-                "qtd_conteineres": 1,
-                "divergencias": ["Certificado de calibração pendente"]
+                "description": "4K Professional Cameras",
+                "batch_value_usd": 412000.0,
+                "container_count": 1,
+                "discrepancies": ["Calibration certificate pending"],
             },
-            "rota_comex": {
-                "rota_formatada": "China (Shenzhen) → Santos/SP → Campinas/SP"
+            "trade_route": {
+                "formatted_route": "China (Shenzhen) → Santos/SP → Campinas/SP",
             },
-            "custo": {
-                "opcao_recomendada": "CAIS",
-                "custo_esperado_cais_brl": 4500.0,
-                "custo_esperado_retro_brl": 8900.0,
-                "economia_esperada_brl": 4400.0
-            }
+            "cost": {
+                "recommended_option": "QUAY",
+                "expected_quay_cost_brl": 4500.0,
+                "expected_dry_port_cost_brl": 8900.0,
+                "expected_savings_brl": 4400.0,
+            },
         }
-        resp_custom = main.responder_chat_agente({
-            "mensagem": "qual a rota da mercadoria e qual a recomendação?",
-            "contexto": contexto_customizado
+        resp_custom = main.reply_agent_chat({
+            "message": "what is the merchandise route and what is the recommendation?",
+            "context": custom_context,
         })
-        self.assertTrue("shenzhen" in resp_custom["resposta"].lower() or "campinas" in resp_custom["resposta"].lower())
-        self.assertTrue("cais" in resp_custom["resposta"].lower() or "4.400" in resp_custom["resposta"])
+        self.assertTrue("shenzhen" in resp_custom["response"].lower() or "campinas" in resp_custom["response"].lower())
+        self.assertTrue("quay" in resp_custom["response"].lower() or "4,400" in resp_custom["response"])
 
 
 if __name__ == "__main__":

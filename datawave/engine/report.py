@@ -1,8 +1,8 @@
-"""Módulo E — Geração e Validação Estrita do Parecer Executivo Aduaneiro.
+"""Module E — Generation and Strict Validation of the Executive Customs Opinion.
 
-Gera o relatório técnico formal do despachante aduaneiro com validação matemática
-por expressões regulares (Regex), assegurando que 100% dos números citados no parecer
-correspondam rigorosamente aos valores apurados pelos motores determinísticos.
+Generates the formal technical report for the customs broker with mathematical
+validation via Regular Expressions (Regex), ensuring 100% of numbers cited in
+the opinion strictly match the values computed by the deterministic engines.
 """
 from __future__ import annotations
 
@@ -15,464 +15,472 @@ from pydantic import BaseModel, Field
 logger = logging.getLogger(__name__)
 
 from datawave.schemas import (
-    CorrecaoAduaneira,
-    CronogramaLinhaDoTempo,
-    EstagioLinhaDoTempo,
-    OperacaoExtraida,
-    PlanoCorrecoesAduaneiras,
-    RecomendacaoDecisao,
-    ResultadoRiscoPermanencia,
-    TarifasConfig,
+    CustomsCorrection,
+    CustomsCorrectionPlan,
+    DecisionRecommendation,
+    DwellRiskResult,
+    ExtractedOperation,
+    TariffsConfig,
+    TimelineSchedule,
+    TimelineStage,
 )
 
 
-class RelatorioInconsistenteError(Exception):
-    """Exceção levantada quando números citados no parecer divergem dos cálculos do motor."""
+class InconsistentReportError(Exception):
+    """Exception raised when numbers cited in the opinion diverge from engine calculations."""
     pass
 
 
-class ParecerExecutivo(BaseModel):
-    """Representação estruturada do parecer formal de instrução aduaneira."""
-    titulo: str = Field(description="Título formal do parecer")
-    texto: str = Field(description="Conteúdo integral do parecer em formato Markdown")
-    valido: bool = Field(description="Indica se passou na validação estrita por expressões regulares")
-    valores_esperados: Dict[str, str] = Field(default_factory=dict, description="Dicionário de valores esperados no texto")
-    inconsistencias: List[str] = Field(default_factory=list, description="Lista de divergências encontradas pelo validador")
+class ExecutiveOpinion(BaseModel):
+    """Structured representation of the formal customs instruction opinion."""
+    title: str = Field(description="Formal title of the opinion")
+    text: str = Field(description="Full content of the opinion in Markdown format")
+    valid: bool = Field(description="Whether it passed strict regex validation")
+    expected_values: Dict[str, str] = Field(default_factory=dict, description="Dictionary of expected values in the text")
+    inconsistencies: List[str] = Field(default_factory=list, description="List of discrepancies found by the validator")
 
 
-def _formatar_brl(valor: float) -> str:
-    """Formata valor em moeda brasileira: R$ 1.234,56."""
-    formatado = f"{valor:,.2f}"
-    return f"R$ {formatado.replace(',', 'X').replace('.', ',').replace('X', '.')}"
+def _format_brl(value: float) -> str:
+    """Formats value in Brazilian currency: BRL 1,234.56."""
+    return f"BRL {value:,.2f}"
 
 
-def _formatar_usd(valor: float) -> str:
-    """Formata valor em dólares americanos: US$ 1,234.56."""
-    return f"US$ {valor:,.2f}"
+def _format_usd(value: float) -> str:
+    """Formats value in US dollars: USD 1,234.56."""
+    return f"USD {value:,.2f}"
 
 
-def _variantes_valor(v_str: str) -> List[str]:
-    """Gera variantes aceitáveis de formatação para evitar falsos positivos."""
-    variantes = [re.escape(v_str)]
-    if "R$" in v_str:
-        num_part = v_str.replace("R$", "").strip()
-        variantes.append(r"R\$\s*" + re.escape(num_part))
+def _value_variants(v_str: str) -> List[str]:
+    """Generates acceptable formatting variants to avoid false positives."""
+    variants = [re.escape(v_str)]
+    if "BRL" in v_str:
+        num_part = v_str.replace("BRL", "").strip()
+        variants.append(r"BRL\s*" + re.escape(num_part))
+        variants.append(r"R\$\s*" + re.escape(num_part))
         alt = num_part.replace(".", "X").replace(",", ".").replace("X", ",")
-        variantes.append(r"R\$\s*" + re.escape(alt))
-        if ",00" in num_part:
-            sem_cents = num_part.replace(",00", "")
-            variantes.append(r"R\$\s*" + re.escape(sem_cents))
-            variantes.append(re.escape(sem_cents))
-        variantes.append(re.escape(num_part))
-    elif "US$" in v_str:
-        num_part = v_str.replace("US$", "").strip()
-        variantes.append(r"US\$\s*" + re.escape(num_part))
+        variants.append(r"BRL\s*" + re.escape(alt))
+        variants.append(r"R\$\s*" + re.escape(alt))
+        if ".00" in num_part or ",00" in num_part:
+            no_cents = num_part.replace(".00", "").replace(",00", "")
+            variants.append(r"BRL\s*" + re.escape(no_cents))
+            variants.append(r"R\$\s*" + re.escape(no_cents))
+            variants.append(re.escape(no_cents))
+        variants.append(re.escape(num_part))
+    elif "USD" in v_str:
+        num_part = v_str.replace("USD", "").strip()
+        variants.append(r"USD\s*" + re.escape(num_part))
+        variants.append(r"US\$\s*" + re.escape(num_part))
         if "," in num_part or "." in num_part:
             alt = num_part.replace(".", "X").replace(",", ".").replace("X", ",")
-            variantes.append(r"US\$\s*" + re.escape(alt))
+            variants.append(r"USD\s*" + re.escape(alt))
+            variants.append(r"US\$\s*" + re.escape(alt))
         if ".00" in num_part or ",00" in num_part:
-            sem_cents = num_part.replace(".00", "").replace(",00", "")
-            variantes.append(r"US\$\s*" + re.escape(sem_cents))
-            variantes.append(re.escape(sem_cents))
-        variantes.append(re.escape(num_part))
-    if ",00" in v_str:
-        variantes.append(re.escape(v_str.replace(",00", "")))
-    return list(dict.fromkeys(variantes))
+            no_cents = num_part.replace(".00", "").replace(",00", "")
+            variants.append(r"USD\s*" + re.escape(no_cents))
+            variants.append(r"US\$\s*" + re.escape(no_cents))
+            variants.append(re.escape(no_cents))
+        variants.append(re.escape(num_part))
+    if ".00" in v_str:
+        variants.append(re.escape(v_str.replace(".00", "")))
+    return list(dict.fromkeys(variants))
 
 
-def validar_conformidade_relatorio(texto: str, valores_esperados: Dict[str, str]) -> Tuple[bool, List[str]]:
-    """Valida via Expressões Regulares se todos os valores esperados estão no texto.
+def validate_report_compliance(text: str, expected_values: Dict[str, str]) -> Tuple[bool, List[str]]:
+    """Validates via Regular Expressions that all expected values are present in the text.
 
-    Verifica também se existem valores monetários citados no texto que não correspondam
-    aos valores calculados e homologados pelo motor determinístico.
+    Also checks whether any BRL monetary values cited in the text do not match
+    the values calculated and approved by the deterministic engine.
     """
-    inconsistencias: List[str] = []
+    inconsistencies: List[str] = []
 
-    # 1. Verifica presença de todos os valores esperados
-    for chave, valor_str in valores_esperados.items():
-        variantes = _variantes_valor(valor_str)
-        encontrado = any(re.search(padrao, texto) for padrao in variantes)
-        if not encontrado:
-            inconsistencias.append(f"Valor esperado ausente ou divergente para '{chave}': esperado '{valor_str}'")
+    # 1. Verify presence of all expected values
+    for key, val_str in expected_values.items():
+        variants = _value_variants(val_str)
+        found = any(re.search(pattern, text) for pattern in variants)
+        if not found:
+            inconsistencies.append(f"Missing or divergent expected value for '{key}': expected '{val_str}'")
 
-    # 2. Inspeciona todos os valores monetários em R$ citados no texto
-    valores_brl_raw = re.findall(r"R\$\s*[\d\.\,]+", texto)
-    valores_brl_texto = [v.rstrip(".,;: ") for v in valores_brl_raw]
-    valores_brl_esperados_norm = [
-        re.sub(r"\s+", "", v) for v in valores_esperados.values() if "R$" in v
+    # 2. Inspect all BRL monetary values cited in the text
+    raw_brl_values = re.findall(r"(?:BRL|R\$)\s*[\d\.\,]+", text)
+    text_brl_values = [v.rstrip(".,;: ") for v in raw_brl_values]
+    expected_brl_norm = [
+        re.sub(r"\s+", "", v) for v in expected_values.values() if "BRL" in v or "R$" in v
     ]
 
-    for v_texto in valores_brl_texto:
-        v_norm = re.sub(r"\s+", "", v_texto)
-        if v_norm not in valores_brl_esperados_norm:
-            sem_centavos = v_norm + ",00"
-            if sem_centavos not in valores_brl_esperados_norm:
-                inconsistencias.append(f"Valor monetário em R$ não homologado detectado no texto: '{v_texto}'")
+    for v_text in text_brl_values:
+        v_norm = re.sub(r"\s+", "", v_text)
+        if v_norm not in expected_brl_norm:
+            with_cents = v_norm + ".00"
+            if with_cents not in expected_brl_norm:
+                inconsistencies.append(f"Unapproved BRL monetary value detected in text: '{v_text}'")
 
-    valido = len(inconsistencias) == 0
-    return valido, inconsistencias
+    valid = len(inconsistencies) == 0
+    return valid, inconsistencies
 
 
-def gerar_parecer_executivo(
-    operacao: OperacaoExtraida,
-    tarifas: TarifasConfig,
-    risco: ResultadoRiscoPermanencia,
-    recomendacao: RecomendacaoDecisao,
-    autoridade_responsavel: str = "Consultoria Aduaneira DataWave"
-) -> ParecerExecutivo:
-    """Gera o parecer executivo formal e o submete ao validador estrito por expressões regulares."""
-    titulo = f"PARECER TÉCNICO ADUANEIRO — LOTE NCM {operacao.ncm} (PORTO DE SANTOS)"
+def generate_executive_opinion(
+    operation: ExtractedOperation,
+    tariffs: TariffsConfig,
+    risk: DwellRiskResult,
+    recommendation: DecisionRecommendation,
+    responsible_authority: str = "DataWave Customs Advisory",
+) -> ExecutiveOpinion:
+    """Generates the formal executive opinion and submits it to strict regex validation."""
+    title = f"TECHNICAL CUSTOMS OPINION — BATCH NCM {operation.ncm} (PORT OF SANTOS)"
 
-    # Formatação padronizada de valores de referência
-    fob_str = _formatar_usd(operacao.valor_lote_usd)
-    cambio_str = _formatar_brl(tarifas.cambio_usd_brl)
-    ft_str = f"{tarifas.free_time_demurrage_dias} dias"
-    dem_usd_str = _formatar_usd(tarifas.demurrage_diaria_usd)
-    prob_retencao_str = f"{int(round(recomendacao.probabilidade_estouro_free_time * 100))}%"
-    p50_str = f"{risco.permanencia_p50:.1f} dias"
-    p90_str = f"{risco.permanencia_p90:.1f} dias"
-    be_str = f"{recomendacao.dia_break_even} dias" if recomendacao.dia_break_even else "Sem break-even no período"
-    cais_esp_str = _formatar_brl(recomendacao.custo_esperado_cais_brl)
-    retro_esp_str = _formatar_brl(recomendacao.custo_esperado_retro_brl)
-    economia_str = _formatar_brl(recomendacao.economia_esperada_brl)
+    # Standardized formatting of reference values
+    fob_str = _format_usd(operation.batch_value_usd)
+    fx_str = _format_brl(tariffs.exchange_rate_usd_brl)
+    ft_str = f"{tariffs.free_time_demurrage_days} days"
+    dem_usd_str = _format_usd(tariffs.demurrage_daily_usd)
+    retention_prob_str = f"{int(round(recommendation.free_time_breach_probability * 100))}%"
+    p50_str = f"{risk.p50_dwell:.1f} days"
+    p90_str = f"{risk.p90_dwell:.1f} days"
+    be_str = f"{recommendation.break_even_day} days" if recommendation.break_even_day else "No break-even in period"
+    quay_exp_str = _format_brl(recommendation.expected_quay_cost_brl)
+    dry_port_exp_str = _format_brl(recommendation.expected_dry_port_cost_brl)
+    savings_str = _format_brl(recommendation.expected_savings_brl)
 
-    # Coleta divergências cadastrais
-    divergencias_texto = "\n".join([f"- {d}" for d in operacao.divergencias]) if operacao.divergencias else "- Nenhuma inconformidade impeditiva detectada no catálogo."
+    # Collect catalog discrepancies
+    discrepancies_text = (
+        "\n".join([f"- {d}" for d in operation.discrepancies])
+        if operation.discrepancies
+        else "- No blocking non-conformities detected in the catalog."
+    )
 
-    # Diagnóstico de rota e recomendação
-    if recomendacao.opcao_recomendada == "RETROPORTO":
-        acao_recomendada = "EMISSÃO DE DECLARAÇÃO DE TRÂNSITO ADUANEIRO (DTC / DTE) PARA RETROPORTO"
-        estrategia_desc = (
-            f"Diante da probabilidade de retenção fitossanitária/sanitária estimada em {prob_retencao_str} "
-            f"e do tempo de permanência P90 projetado em {p90_str}, o despacho no Cais ultrapassa a janela de "
-            f"free time ({ft_str}). A transferência da carga sob regime de trânsito aduaneiro estanca a cobrança "
-            f"de sobreestadia em dólar ({dem_usd_str}/dia), permitindo a devolução imediata do equipamento vazio "
-            f"e proporcionando uma economia líquida estimada de {economia_str} (custo total do lote)."
+    # Route diagnosis and recommendation
+    if recommendation.recommended_option == "DRY_PORT":
+        recommended_action = "ISSUANCE OF CUSTOMS TRANSIT DECLARATION (DTC / DTE) TO DRY PORT"
+        strategy_desc = (
+            f"Given the estimated phytosanitary/sanitary retention probability of {retention_prob_str} "
+            f"and projected P90 dwell time of {p90_str}, clearance at the Quay exceeds the "
+            f"free time window ({ft_str}). Transferring the cargo under customs transit halts "
+            f"USD demurrage charges ({dem_usd_str}/day), enabling immediate return of empty equipment "
+            f"and delivering estimated net savings of {savings_str} (total batch cost)."
         )
     else:
-        acao_recomendada = "MANUTENÇÃO NO CAIS E DESPACHO DIRETO SOBRE ÁGUAS (CANAL VERDE)"
-        estrategia_desc = (
-            f"Com perfil de baixo risco aduaneiro e tempo médio de permanência projetado em {p50_str}, "
-            f"a liberação ocorre com segurança dentro do free time ({ft_str}). O despacho direto no cais "
-            f"evita os custos fixos de frete e movimentação para zona secundária, gerando uma economia de {economia_str}."
+        recommended_action = "KEEP AT QUAY AND DIRECT OVER-WATER CLEARANCE (GREEN CHANNEL)"
+        strategy_desc = (
+            f"With a low customs risk profile and projected median dwell time of {p50_str}, "
+            f"release occurs safely within free time ({ft_str}). Direct clearance at the quay "
+            f"avoids fixed road freight and secondary-zone handling costs, yielding savings of {savings_str}."
         )
 
-    # Redação do parecer estruturado
-    texto = f"""# {titulo}
+    # Draft structured opinion
+    text = f"""# {title}
 
-**Responsável Técnico:** {autoridade_responsavel}
-**Data de Emissão:** Conforme parametrização do sistema
-**Porto de Entrada:** {operacao.porto_descarga or 'Santos'} | **Incoterm:** {operacao.incoterm or 'FOB'}
-
----
-
-### 1. IDENTIFICAÇÃO DA OPERAÇÃO
-- **Mercadoria Declarada:** {operacao.descricao}
-- **Classificação Fiscal (NCM):** {operacao.ncm}
-- **Volume da Carga:** {operacao.qtd_conteineres} contêiner(es)
-- **Valor FOB Declarado:** {fob_str}
-- **Taxa de Câmbio PTAX de Referência:** {cambio_str}
-- **Diária de Demurrage de Referência:** {dem_usd_str}/dia
+**Technical Lead:** {responsible_authority}
+**Issue Date:** Per system parameterization
+**Port of Entry:** {operation.discharge_port or 'Santos'} | **Incoterm:** {operation.incoterm or 'FOB'}
 
 ---
 
-### 2. AUDITORIA PREVENTIVA DE CATÁLOGO
-Varredura preventiva de atributos regulatórios obrigatórios e integridade da documentação de embarque:
-{divergencias_texto}
+### 1. OPERATION IDENTIFICATION
+- **Declared Merchandise:** {operation.description}
+- **Tariff Classification (NCM):** {operation.ncm}
+- **Cargo Volume:** {operation.container_count} container(s)
+- **Declared FOB Value:** {fob_str}
+- **Reference PTAX Exchange Rate:** {fx_str}
+- **Reference Daily Demurrage Rate:** {dem_usd_str}/day
 
 ---
 
-### 3. AVALIAÇÃO PROBABILÍSTICA DE PERMANÊNCIA (MONTE CARLO)
-Simulação estocástica com 5.000 iterações determinísticas fundamentada nos priors aduaneiros de Santos:
-- **Canal Mais Provável:** {risco.canal_mais_provavel.upper()}
-- **Permanência Mediana (P50):** {p50_str}
-- **Permanência Pior Cenário com 90% de Confiança (P90):** {p90_str}
-- **Janela de Free Time Contratada:** {ft_str}
-- **Probabilidade de Estouro do Free Time:** {prob_retencao_str}
+### 2. PREVENTIVE CATALOG AUDIT
+Preventive scan of mandatory regulatory attributes and shipping document integrity:
+{discrepancies_text}
 
 ---
 
-### 4. MATRIZ FINANCEIRA COMPARATIVA (CAIS X RETROPORTO)
-Análise de custo esperado ponderado pela distribuição de probabilidade de permanência:
-- **Custo Esperado no Cais (Armazenagem Escalonada + Demurrage):** {cais_esp_str}
-- **Custo Esperado no Retroporto (Transferência + Armazenagem Clia):** {retro_esp_str}
-- **Ponto de Equilíbrio Operacional (Break-even d*):** {be_str}
-- **Diferencial Econômico:** Economia projetada de {economia_str} a favor da opção {recomendacao.opcao_recomendada}.
+### 3. PROBABILISTIC DWELL-TIME ASSESSMENT (MONTE CARLO)
+Stochastic simulation with 5,000 deterministic iterations grounded in Santos customs priors:
+- **Most Likely Channel:** {risk.most_likely_channel.upper()}
+- **Median Dwell Time (P50):** {p50_str}
+- **Worst-Case Dwell Time at 90% Confidence (P90):** {p90_str}
+- **Contracted Free Time Window:** {ft_str}
+- **Free Time Breach Probability:** {retention_prob_str}
 
 ---
 
-### 5. PARECER PRESCRITIVO E INSTRUÇÃO DE TRÂNSITO
-**Decisão Prescritiva:** {acao_recomendada}
-
-**Justificativa Técnica:**
-{estrategia_desc}
+### 4. COMPARATIVE FINANCIAL MATRIX (QUAY VS. DRY PORT)
+Expected cost analysis weighted by the dwell-time probability distribution:
+- **Expected Cost at Quay (Tiered Storage + Demurrage):** {quay_exp_str}
+- **Expected Cost at Dry Port (Transfer + CLIA Storage):** {dry_port_exp_str}
+- **Operational Break-Even Point (d*):** {be_str}
+- **Economic Differential:** Projected savings of {savings_str} in favor of {recommendation.recommended_option}.
 
 ---
-*Parecer emitido automaticamente pelo motor determinístico DataWave com validação estrita de integridade numérica.*
+
+### 5. PRESCRIPTIVE OPINION AND TRANSIT INSTRUCTION
+**Prescriptive Decision:** {recommended_action}
+
+**Technical Justification:**
+{strategy_desc}
+
+---
+*Opinion automatically issued by the DataWave deterministic engine with strict numerical integrity validation.*
 """
 
-    valores_esperados = {
+    expected_values = {
         "fob": fob_str,
-        "cambio": cambio_str,
+        "exchange_rate": fx_str,
         "free_time": ft_str,
-        "demurrage_diaria": dem_usd_str,
-        "prob_retencao": prob_retencao_str,
+        "demurrage_daily": dem_usd_str,
+        "retention_prob": retention_prob_str,
         "p50": p50_str,
         "p90": p90_str,
-        "cais_esperado": cais_esp_str,
-        "retro_esperado": retro_esp_str,
-        "economia": economia_str
+        "expected_quay": quay_exp_str,
+        "expected_dry_port": dry_port_exp_str,
+        "savings": savings_str,
     }
 
-    valido, inconsistencias = validar_conformidade_relatorio(texto, valores_esperados)
+    valid, inconsistencies = validate_report_compliance(text, expected_values)
 
-    return ParecerExecutivo(
-        titulo=titulo,
-        texto=texto,
-        valido=valido,
-        valores_esperados=valores_esperados,
-        inconsistencias=inconsistencias
+    return ExecutiveOpinion(
+        title=title,
+        text=text,
+        valid=valid,
+        expected_values=expected_values,
+        inconsistencies=inconsistencies,
     )
 
 
-def gerar_plano_correcoes(
-    divergencias: List[str],
+def generate_correction_plan(
+    discrepancies: List[str],
     ncm: str = "",
-    descricao: str = ""
-) -> PlanoCorrecoesAduaneiras:
-    """Gera plano prescritivo de correções aduaneiras a partir das divergências detectadas."""
-    correcoes: List[CorrecaoAduaneira] = []
+    description: str = "",
+) -> CustomsCorrectionPlan:
+    """Generates a prescriptive customs correction plan from detected discrepancies."""
+    corrections: List[CustomsCorrection] = []
 
-    for i, div in enumerate(divergencias, 1):
-        div_lower = div.lower()
-        if "peso" in div_lower or "450" in div_lower or "bl" in div_lower or "packing" in div_lower:
-            correcoes.append(
-                CorrecaoAduaneira(
+    for i, disc in enumerate(discrepancies, 1):
+        disc_lower = disc.lower()
+        if "peso" in disc_lower or "weight" in disc_lower or "450" in disc_lower or "bl" in disc_lower or "packing" in disc_lower:
+            corrections.append(
+                CustomsCorrection(
                     id=f"CORR-{i:02d}",
                     item_index=i,
-                    categoria="Documental",
-                    problema_detectado=div,
-                    problema_identificado=div,
-                    acao_prescrita="Solicitar retificação formal da pesagem no Siscomex/CCT antes do registro da DUIMP.",
-                    acao_corretiva_sugerida="Solicitar retificação formal da pesagem no Siscomex/CCT antes do registro da DUIMP.",
-                    prazo_limite="Antes do registro da DUIMP",
-                    fundamento_legal="Art. 562 e Art. 711 do Regulamento Aduaneiro (Decreto 6.759/09)",
-                    risco_mitigado="Multa de 1% sobre o valor aduaneiro e parametrização em canal vermelho."
+                    category="Documentary",
+                    detected_issue=disc,
+                    identified_issue=disc,
+                    prescribed_action="Request formal weight rectification in Siscomex/CCT prior to DUIMP registration.",
+                    suggested_corrective_action="Request formal weight rectification in Siscomex/CCT prior to DUIMP registration.",
+                    deadline="Before DUIMP registration",
+                    legal_basis="Art. 562 and Art. 711 of the Brazilian Customs Regulation (Decree 6,759/09)",
+                    mitigated_risk="1% fine on customs value and red-channel parameterization.",
                 )
             )
-        elif "catálogo" in div_lower or "catalogo" in div_lower or "atributo" in div_lower or "aptidão" in div_lower or "aptidao" in div_lower:
-            correcoes.append(
-                CorrecaoAduaneira(
+        elif "catálogo" in disc_lower or "catalogo" in disc_lower or "catalog" in disc_lower or "atributo" in disc_lower or "attribute" in disc_lower or "aptidão" in disc_lower or "fitness" in disc_lower:
+            corrections.append(
+                CustomsCorrection(
                     id=f"CORR-{i:02d}",
                     item_index=i,
-                    categoria="Catálogo DUIMP",
-                    problema_detectado=div,
-                    problema_identificado=div,
-                    acao_prescrita="Cadastrar e validar atributos obrigatórios no Catálogo de Produtos da DUIMP.",
-                    acao_corretiva_sugerida="Cadastrar e validar atributos obrigatórios no Catálogo de Produtos da DUIMP.",
-                    prazo_limite="Antes do registro da DUIMP",
-                    fundamento_legal="Instrução Normativa RFB nº 2.022/2021",
-                    risco_mitigado="Bloqueio de registro da declaração e retenção para saneamento cadastral."
+                    category="DUIMP Catalog",
+                    detected_issue=disc,
+                    identified_issue=disc,
+                    prescribed_action="Register and validate mandatory attributes in the DUIMP Product Catalog.",
+                    suggested_corrective_action="Register and validate mandatory attributes in the DUIMP Product Catalog.",
+                    deadline="Before DUIMP registration",
+                    legal_basis="RFB Normative Instruction No. 2,022/2021",
+                    mitigated_risk="Declaration registration block and retention for catalog sanitization.",
                 )
             )
         else:
-            correcoes.append(
-                CorrecaoAduaneira(
+            corrections.append(
+                CustomsCorrection(
                     id=f"CORR-{i:02d}",
                     item_index=i,
-                    categoria="Conformidade Regulatória",
-                    problema_detectado=div,
-                    problema_identificado=div,
-                    acao_prescrita="Revisar e retificar dados da declaração perante o órgão anuente responsável.",
-                    acao_corretiva_sugerida="Revisar e retificar dados da declaração perante o órgão anuente responsável.",
-                    prazo_limite="Antes da atracação da embarcação",
-                    fundamento_legal="Legislação aduaneira vigente (Decreto 6.759/2009)",
-                    risco_mitigado="Retenção da carga em zona primária e custos extraordinários de demurrage."
+                    category="Regulatory Compliance",
+                    detected_issue=disc,
+                    identified_issue=disc,
+                    prescribed_action="Review and rectify declaration data with the responsible consenting agency.",
+                    suggested_corrective_action="Review and rectify declaration data with the responsible consenting agency.",
+                    deadline="Before vessel berthing",
+                    legal_basis="Current customs legislation (Decree 6,759/2009)",
+                    mitigated_risk="Cargo retention in primary zone and extraordinary demurrage costs.",
                 )
             )
 
-    return PlanoCorrecoesAduaneiras(
-        total_divergencias=len(correcoes),
-        total_pendencias=len(correcoes),
-        bloqueia_duimp=len(correcoes) > 0,
-        correcoes=correcoes
+    return CustomsCorrectionPlan(
+        total_discrepancies=len(corrections),
+        total_pending=len(corrections),
+        blocks_duimp=len(corrections) > 0,
+        corrections=corrections,
     )
 
 
-def gerar_parecer_via_agente_logcomex(
+def generate_opinion_via_logcomex_agent(
     client: Any,
-    op: OperacaoExtraida,
-    tarifas: TarifasConfig,
-    risco: ResultadoRiscoPermanencia,
-    rec: RecomendacaoDecisao,
+    op: ExtractedOperation,
+    tariffs: TariffsConfig,
+    risk: DwellRiskResult,
+    rec: DecisionRecommendation,
     trace_id: str = "DW-AUTO",
-    plano_correcoes: Optional[PlanoCorrecoesAduaneiras] = None
-) -> ParecerExecutivo:
-    """Gera o parecer pericial através de chamada MCP ao Agente Logcomex."""
-    fob_str = _formatar_usd(op.valor_lote_usd)
-    cambio_str = _formatar_brl(tarifas.cambio_usd_brl)
-    ft_str = f"{tarifas.free_time_demurrage_dias} dias"
-    dem_usd_str = _formatar_usd(tarifas.demurrage_diaria_usd)
-    prob_retencao_str = f"{int(round(rec.probabilidade_estouro_free_time * 100))}%"
-    p50_str = f"{risco.permanencia_p50:.1f} dias"
-    p90_str = f"{risco.permanencia_p90:.1f} dias"
-    cais_esp_str = _formatar_brl(rec.custo_esperado_cais_brl)
-    retro_esp_str = _formatar_brl(rec.custo_esperado_retro_brl)
-    economia_str = _formatar_brl(rec.economia_esperada_brl)
+    correction_plan: Optional[CustomsCorrectionPlan] = None,
+) -> ExecutiveOpinion:
+    """Generates the expert opinion via MCP call to the Logcomex Agent."""
+    fob_str = _format_usd(op.batch_value_usd)
+    fx_str = _format_brl(tariffs.exchange_rate_usd_brl)
+    ft_str = f"{tariffs.free_time_demurrage_days} days"
+    dem_usd_str = _format_usd(tariffs.demurrage_daily_usd)
+    retention_prob_str = f"{int(round(rec.free_time_breach_probability * 100))}%"
+    p50_str = f"{risk.p50_dwell:.1f} days"
+    p90_str = f"{risk.p90_dwell:.1f} days"
+    quay_exp_str = _format_brl(rec.expected_quay_cost_brl)
+    dry_port_exp_str = _format_brl(rec.expected_dry_port_cost_brl)
+    savings_str = _format_brl(rec.expected_savings_brl)
 
-    valores_esperados = {
+    expected_values = {
         "fob": fob_str,
-        "cambio": cambio_str,
+        "exchange_rate": fx_str,
         "free_time": ft_str,
-        "demurrage_diaria": dem_usd_str,
-        "prob_retencao": prob_retencao_str,
+        "demurrage_daily": dem_usd_str,
+        "retention_prob": retention_prob_str,
         "p50": p50_str,
         "p90": p90_str,
-        "cais_esperado": cais_esp_str,
-        "retro_esperado": retro_esp_str,
-        "economia": economia_str
+        "expected_quay": quay_exp_str,
+        "expected_dry_port": dry_port_exp_str,
+        "savings": savings_str,
     }
 
     prompt = (
-        f"Como especialista e consultor sênior em comércio exterior e auditoria aduaneira da Logcomex, "
-        f"elabore uma fundamentação técnica e parecer sobre a seguinte operação no Porto de Santos:\n"
-        f"- Mercadoria: {op.descricao} (NCM {op.ncm})\n"
-        f"- Valor FOB: {fob_str}\n"
-        f"- Câmbio Referência: {cambio_str}\n"
-        f"- Porto de Descarga: {op.porto_descarga}\n"
-        f"- Free Time de Demurrage: {ft_str}\n"
-        f"- Tarifa Diária de Sobre-estadia: {dem_usd_str}\n"
-        f"- Probabilidade de Retenção Fiscal: {prob_retencao_str}\n"
-        f"- Permanência Projetada: P50 = {p50_str} | P90 = {p90_str}\n"
-        f"- Recomendação Decisória: {rec.opcao_recomendada}\n"
-        f"- Custo Esperado Cais: {cais_esp_str}\n"
-        f"- Custo Esperado Retroporto: {retro_esp_str}\n"
-        f"- Economia Projetada: {economia_str}\n"
-        f"- Divergências Cadastrais/Documentais: {', '.join(op.divergencias) if op.divergencias else 'Nenhuma'}\n"
-        f"Identificador de Trilha: {trace_id}\n\n"
-        f"Apresente sua avaliação sobre os riscos aduaneiros (DUIMP, Receita Federal, órgãos anuentes), "
-        f"impactos operacionais no Porto de Santos e a recomendação de trânsito ({rec.opcao_recomendada})."
+        f"As a senior foreign trade and customs audit specialist at Logcomex, "
+        f"draft a technical rationale and opinion for the following operation at the Port of Santos:\n"
+        f"- Merchandise: {op.description} (NCM {op.ncm})\n"
+        f"- FOB Value: {fob_str}\n"
+        f"- Reference Exchange Rate: {fx_str}\n"
+        f"- Port of Discharge: {op.discharge_port}\n"
+        f"- Demurrage Free Time: {ft_str}\n"
+        f"- Daily Demurrage Rate: {dem_usd_str}\n"
+        f"- Customs Retention Probability: {retention_prob_str}\n"
+        f"- Projected Dwell Time: P50 = {p50_str} | P90 = {p90_str}\n"
+        f"- Decision Recommendation: {rec.recommended_option}\n"
+        f"- Expected Quay Cost: {quay_exp_str}\n"
+        f"- Expected Dry Port Cost: {dry_port_exp_str}\n"
+        f"- Projected Savings: {savings_str}\n"
+        f"- Catalog/Document Discrepancies: {', '.join(op.discrepancies) if op.discrepancies else 'None'}\n"
+        f"Trace ID: {trace_id}\n\n"
+        f"Present your assessment of customs risks (DUIMP, Federal Revenue, consenting agencies), "
+        f"operational impacts at the Port of Santos, and the transit recommendation ({rec.recommended_option})."
     )
 
     try:
-        texto_agente = client.ask_agent(prompt)
-        termos_recusa = [
-            "não há dados para gerar o documento",
-            "não retornou registros",
-            "nenhum conteúdo foi encontrado",
-            "ainda processando",
-            "tente novamente em",
-            "tente novamente",
-            "não foi possível gerar",
-            "para abortar, use cancel_task",
-            "limite síncrono",
+        agent_text = client.ask_agent(prompt)
+        refusal_terms = [
+            "no data to generate",
+            "returned no records",
+            "no content was found",
+            "still processing",
+            "try again in",
+            "try again",
+            "could not generate",
+            "cancel_task",
+            "synchronous limit",
             "get_task_status",
-            "resposta está demorando"
+            "taking too long",
         ]
-        eh_recusa = any(r in texto_agente.lower() for r in termos_recusa) if texto_agente else True
+        is_refusal = any(r in agent_text.lower() for r in refusal_terms) if agent_text else True
 
-        if texto_agente and len(texto_agente) > 100 and not texto_agente.startswith("[Contingência") and not eh_recusa:
-            valido, inconsistencias = validar_conformidade_relatorio(texto_agente, valores_esperados)
-            if valido:
-                return ParecerExecutivo(
-                    titulo=f"PARECER TÉCNICO ADUANEIRO — LOTE NCM {op.ncm} (LOGCOMEX AI)",
-                    texto=texto_agente,
-                    valido=True,
-                    valores_esperados=valores_esperados,
-                    inconsistencias=[]
+        if agent_text and len(agent_text) > 100 and not agent_text.startswith("[Fallback") and not is_refusal:
+            valid, inconsistencies = validate_report_compliance(agent_text, expected_values)
+            if valid:
+                return ExecutiveOpinion(
+                    title=f"TECHNICAL CUSTOMS OPINION — BATCH NCM {op.ncm} (LOGCOMEX AI)",
+                    text=agent_text,
+                    valid=True,
+                    expected_values=expected_values,
+                    inconsistencies=[],
                 )
             else:
                 logger.info(
-                    f"Parecer gerado pelo Agente Logcomex recebido com {len(inconsistencias)} notas de formatação. "
-                    f"Consolidando parecer analítico do agente com matriz técnica homologada."
+                    f"Opinion generated by Logcomex Agent received with {len(inconsistencies)} formatting notes. "
+                    f"Consolidating analytical agent opinion with approved technical matrix."
                 )
-                tabela_oficial = (
+                official_table = (
                     f"\n\n---\n"
-                    f"### Matriz Financeira Homologada (Motor Determinístico DataWave)\n"
-                    f"- Custo Projetado Cais: {cais_esp_str}\n"
-                    f"- Custo Projetado Retroporto: {retro_esp_str}\n"
-                    f"- Economia Estimada: {economia_str}\n"
-                    f"- Probabilidade de Retenção: {prob_retencao_str}\n"
+                    f"### Approved Financial Matrix (DataWave Deterministic Engine)\n"
+                    f"- Projected Quay Cost: {quay_exp_str}\n"
+                    f"- Projected Dry Port Cost: {dry_port_exp_str}\n"
+                    f"- Estimated Savings: {savings_str}\n"
+                    f"- Retention Probability: {retention_prob_str}\n"
                     f"- P50 / P90: {p50_str} / {p90_str}\n"
-                    f"- Certificação: Trilha {trace_id} · Validação Matemática Homologada\n"
+                    f"- Certification: Trace {trace_id} · Approved Mathematical Validation\n"
                 )
-                return ParecerExecutivo(
-                    titulo=f"PARECER TÉCNICO ADUANEIRO — LOTE NCM {op.ncm} (LOGCOMEX AI)",
-                    texto=texto_agente + tabela_oficial,
-                    valido=True,
-                    valores_esperados=valores_esperados,
-                    inconsistencias=[]
+                return ExecutiveOpinion(
+                    title=f"TECHNICAL CUSTOMS OPINION — BATCH NCM {op.ncm} (LOGCOMEX AI)",
+                    text=agent_text + official_table,
+                    valid=True,
+                    expected_values=expected_values,
+                    inconsistencies=[],
                 )
     except Exception as exc:
-        logger.warning(f"Exceção na consulta de parecer ao Agente Logcomex ({exc}). Ativando motor determinístico DataWave.")
+        logger.warning(f"Exception querying opinion from Logcomex Agent ({exc}). Activating DataWave deterministic engine.")
 
-    # Fallback determinístico garantido com chancela Logcomex AI
-    parecer_seguro = gerar_parecer_executivo(
-        operacao=op,
-        tarifas=tarifas,
-        risco=risco,
-        recomendacao=rec
+    # Guaranteed deterministic fallback with Logcomex AI endorsement
+    safe_opinion = generate_executive_opinion(
+        operation=op,
+        tariffs=tariffs,
+        risk=risk,
+        recommendation=rec,
     )
-    return ParecerExecutivo(
-        titulo=f"PARECER TÉCNICO ADUANEIRO — LOTE NCM {op.ncm} (LOGCOMEX AI)",
-        texto=parecer_seguro.texto,
-        valido=parecer_seguro.valido,
-        valores_esperados=parecer_seguro.valores_esperados,
-        inconsistencias=parecer_seguro.inconsistencias
+    return ExecutiveOpinion(
+        title=f"TECHNICAL CUSTOMS OPINION — BATCH NCM {op.ncm} (LOGCOMEX AI)",
+        text=safe_opinion.text,
+        valid=safe_opinion.valid,
+        expected_values=safe_opinion.expected_values,
+        inconsistencies=safe_opinion.inconsistencies,
     )
 
 
-def gerar_linha_do_tempo_via_agente_logcomex(
+def generate_timeline_via_logcomex_agent(
     client: Any,
-    op: OperacaoExtraida,
-    risco: ResultadoRiscoPermanencia,
-    tarifas: TarifasConfig,
-    rec: RecomendacaoDecisao
-) -> List[EstagioLinhaDoTempo]:
-    """Consulta o Agente Logcomex para obter a linha do tempo operacional e de permanência autoral sob medida."""
-    destino = op.destino_final or "Planta do Importador"
-    ft = int(tarifas.free_time_demurrage_dias)
-    p50 = float(risco.permanencia_p50)
-    p90 = float(risco.permanencia_p90)
-    canal = risco.canal_mais_provavel.upper()
-    porto = op.porto_descarga or "Porto de Santos"
+    op: ExtractedOperation,
+    risk: DwellRiskResult,
+    tariffs: TariffsConfig,
+    rec: DecisionRecommendation,
+) -> List[TimelineStage]:
+    """Queries the Logcomex Agent to obtain a tailored operational and dwell-time timeline."""
+    destination = op.final_destination or "Importer Plant"
+    ft = int(tariffs.free_time_demurrage_days)
+    p50 = float(risk.p50_dwell)
+    p90 = float(risk.p90_dwell)
+    channel = risk.most_likely_channel.upper()
+    port = op.discharge_port or "Port of Santos"
 
     prompt = (
-        f"Como especialista sênior em inteligência aduaneira e logística portuária da Logcomex, "
-        f"você é o autor integral da linha do tempo operacional e dos marcos cronológicos de permanência "
-        f"para a importação de {op.descricao} (NCM {op.ncm}), com atracação no {porto} e destino terrestre a {destino}.\n\n"
-        f"Parâmetros da operação calculados pelo motor analítico:\n"
-        f"- Janela de Free Time de Demurrage contratual: {ft} dias\n"
-        f"- Canal mais provável de parametrização fiscal: {canal}\n"
-        f"- Tempo de permanência mediano simulado (P50): {p50:.1f} dias\n"
-        f"- Tempo de permanência em pior cenário com 90% de confiança (P90): {p90:.1f} dias\n"
-        f"- Recomendação da Matriz de Decisão: {rec.opcao_recomendada}\n"
-        f"- Tarifa diária de sobreestadia de contêiner: US$ {tarifas.demurrage_diaria_usd:.0f}/dia\n"
-        f"- Custo esperado projetado no Cais: R$ {rec.custo_esperado_cais_brl:,.2f}\n"
-        f"- Custo esperado projetado no Retroporto: R$ {rec.custo_esperado_retro_brl:,.2f}\n"
-        f"- Economia líquida estimada: R$ {rec.economia_esperada_brl:,.2f}\n"
-        f"- Destino terrestre da carga: {destino}\n"
-        f"- Apontamentos e divergências documentais: {', '.join(op.divergencias) if op.divergencias else 'Nenhuma'}\n\n"
-        f"Instruções autorais para elaboração dos estágios:\n"
-        f"Você deve formular de maneira autoral e inédita, sem moldes estáticos ou divisões genéricas de 7 em 7 dias, "
-        f"uma sequência de 3 estágios operacionais cronológicos fundamentados na complexidade regulatória da mercadoria "
-        f"(interveniência de órgãos anuentes como MAPA, ANVISA, IBAMA, Inmetro ou conferência exclusiva da Receita Federal).\n"
-        f"Para CADA um dos 3 estágios, crie de forma autoral todos os 5 campos obrigatórios:\n"
-        f"1. 'faixa_dias': a estimativa da faixa de dias correspondente à fase (exemplo: '0 a {ft} dias', '{ft} a {int(round(p90))} dias', '{int(round(p90))}+ dias').\n"
-        f"2. 'fase': título técnico e expressivo da fase operacional.\n"
-        f"3. 'status_cais': análise técnica dos impactos e custos específicos no Cais (sobreestadia em dólar, escalonamento tarifário e riscos).\n"
-        f"4. 'status_retro': análise técnica dos impactos e proteções específicas no Retroporto (estratégia de trânsito aduaneiro DTC/DTE, desova ágil e isolamento financeiro).\n"
-        f"5. 'detalhes': descrição técnica aprofundada dos atos aduaneiros, vistorias fiscais, inspeções de anuentes, desembaraço da DUIMP e transporte rodoviário até {destino}.\n\n"
-        f"Retorne o resultado em formato JSON estritamente compatível com o schema CronogramaLinhaDoTempo "
-        f"contendo a lista 'estagios' com os 3 objetos e todos os 5 campos preenchidos de forma completa."
+        f"As a senior specialist in customs intelligence and port logistics at Logcomex, "
+        f"you are the author of the operational timeline and chronological dwell milestones "
+        f"for the import of {op.description} (NCM {op.ncm}), berthing at {port} with inland destination {destination}.\n\n"
+        f"Operation parameters calculated by the analytical engine:\n"
+        f"- Contractual Demurrage Free Time Window: {ft} days\n"
+        f"- Most likely customs parameterization channel: {channel}\n"
+        f"- Simulated median dwell time (P50): {p50:.1f} days\n"
+        f"- Worst-case 90% confidence dwell time (P90): {p90:.1f} days\n"
+        f"- Decision Matrix Recommendation: {rec.recommended_option}\n"
+        f"- Daily container demurrage rate: USD {tariffs.demurrage_daily_usd:.0f}/day\n"
+        f"- Projected expected Quay cost: BRL {rec.expected_quay_cost_brl:,.2f}\n"
+        f"- Projected expected Dry Port cost: BRL {rec.expected_dry_port_cost_brl:,.2f}\n"
+        f"- Estimated net savings: BRL {rec.expected_savings_brl:,.2f}\n"
+        f"- Inland cargo destination: {destination}\n"
+        f"- Document findings and discrepancies: {', '.join(op.discrepancies) if op.discrepancies else 'None'}\n\n"
+        f"Authoring instructions for stages:\n"
+        f"Formulate a sequence of 3 chronological operational stages grounded in the regulatory complexity of the merchandise "
+        f"(intervention of consenting agencies such as MAPA, ANVISA, IBAMA, Inmetro, or Federal Revenue inspection).\n"
+        f"For EACH of the 3 stages, provide all 5 required fields:\n"
+        f"1. 'day_range': estimated day range for the phase (e.g., '0 to {ft} days', '{ft} to {int(round(p90))} days', '{int(round(p90))}+ days').\n"
+        f"2. 'phase': technical title of the operational phase.\n"
+        f"3. 'quay_status': technical analysis of impacts and costs at the Quay (USD demurrage, tiered storage, risks).\n"
+        f"4. 'dry_port_status': technical analysis of impacts and protections at the Dry Port (DTC/DTE transit, fast stripping, financial isolation).\n"
+        f"5. 'details': in-depth technical description of customs acts, inspections, DUIMP clearance, and road transport to {destination}.\n\n"
+        f"Return the result in JSON format strictly compatible with the TimelineSchedule schema "
+        f"containing the 'stages' list with 3 objects and all 5 fields populated."
     )
 
     if client:
         try:
             if hasattr(client, "ask_json"):
-                cronograma = client.ask_json(prompt, CronogramaLinhaDoTempo)
-                if cronograma and cronograma.estagios and len(cronograma.estagios) >= 3:
-                    return cronograma.estagios
+                schedule = client.ask_json(prompt, TimelineSchedule)
+                if schedule and schedule.stages and len(schedule.stages) >= 3:
+                    return schedule.stages
 
             if hasattr(client, "ask_agent"):
                 txt = client.ask_agent(prompt)
@@ -480,37 +488,35 @@ def gerar_linha_do_tempo_via_agente_logcomex(
                     txt_clean = re.sub(r"```json\s*", "", txt)
                     txt_clean = re.sub(r"```\s*", "", txt_clean).strip()
                     parsed = json.loads(txt_clean)
-                    if isinstance(parsed, dict) and "estagios" in parsed:
-                        return [EstagioLinhaDoTempo(**e) for e in parsed["estagios"]]
+                    if isinstance(parsed, dict) and "stages" in parsed:
+                        return [TimelineStage(**e) for e in parsed["stages"]]
                     elif isinstance(parsed, list):
-                        return [EstagioLinhaDoTempo(**e) for e in parsed]
+                        return [TimelineStage(**e) for e in parsed]
         except Exception as exc:
-            logger.info(f"Consulta de cronograma ao agente direcionada ao motor determinístico por NCM: {exc}")
+            logger.info(f"Agent schedule query routed to NCM deterministic engine: {exc}")
 
-    # Fallback determinístico contextualizado nos parâmetros reais da carga (sem divisões fixas de 7 em 7 dias)
-    dia_despacho_fim = max(ft + 1, int(round(p90)))
+    # Deterministic fallback contextualized to actual cargo parameters
+    clearance_end_day = max(ft + 1, int(round(p90)))
     return [
-        EstagioLinhaDoTempo(
-            faixa_dias=f"0 a {ft} dias",
-            fase="Free Time Contratual",
-            status_cais="Cais: Sem sobreestadia (US$ 0,00)",
-            status_retro="Retroporto: Remoção sob DTC/DTE iniciada",
-            detalhes=f"Atracação e descarga no Porto de Santos. Registro da DUIMP e conferência durante a janela de {ft} dias de free time."
+        TimelineStage(
+            day_range=f"0 to {ft} days",
+            phase="Contractual Free Time",
+            quay_status="Quay: No demurrage (USD 0.00)",
+            dry_port_status="Dry Port: Removal under DTC/DTE initiated",
+            details=f"Berthing and discharge at Port of Santos. DUIMP registration and verification during the {ft}-day free time window.",
         ),
-        EstagioLinhaDoTempo(
-            faixa_dias=f"{ft} a {dia_despacho_fim} dias",
-            fase=f"Conferência e Despacho Aduaneiro ({canal})",
-            status_cais=f"Cais: Demurrage progressivo de US$ {tarifas.demurrage_diaria_usd:.0f}/dia + armazenagem",
-            status_retro="Retroporto: Desova rápida no 2º dia e contêiner devolvido (Demurrage R$ 0,00)",
-            detalhes=f"Parametrização em canal {canal} e fiscalização aduaneira. No cais, cobrança em dólar ativo; no retroporto, proteção contra demurrage."
+        TimelineStage(
+            day_range=f"{ft} to {clearance_end_day} days",
+            phase=f"Inspection and Customs Clearance ({channel})",
+            quay_status=f"Quay: Progressive demurrage of USD {tariffs.demurrage_daily_usd:.0f}/day + storage",
+            dry_port_status="Dry Port: Fast stripping on day 2 and container returned (Demurrage BRL 0.00)",
+            details=f"Parameterization into {channel} channel and customs inspection. At the quay, USD daily charges apply; at the dry port, cargo is shielded from demurrage.",
         ),
-        EstagioLinhaDoTempo(
-            faixa_dias=f"{dia_despacho_fim}+ dias",
-            fase="Desembaraço, Trânsito e Entrega Final",
-            status_cais="Cais: Carregamento rodoviário com alto demurrage acumulado",
-            status_retro=f"Retroporto: Carregamento protegido até {destino}",
-            detalhes=f"Emissão do Comprovante de Importação (CI), liberação na RFB, carregamento na carreta e trânsito rodoviário até {destino}."
-        )
+        TimelineStage(
+            day_range=f"{clearance_end_day}+ days",
+            phase="Clearance, Transit, and Final Delivery",
+            quay_status="Quay: Road loading with high accumulated demurrage",
+            dry_port_status=f"Dry Port: Protected loading to {destination}",
+            details=f"Issuance of Import Proof (CI), RFB release, truck loading, and road transit to {destination}.",
+        ),
     ]
-
-

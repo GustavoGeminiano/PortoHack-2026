@@ -1,0 +1,26 @@
+{
+  "match_keyword": "technical document review",
+  "match_keywords": [
+    "technical document review",
+    "document review",
+    "document check",
+    "cross-document",
+    "2905.11.00"
+  ],
+  "response": {
+    "ncm": "2905.11.00",
+    "description": "Chemical products in metal drums",
+    "batch_value_usd": 85000.0,
+    "container_count": 1,
+    "container_type": "40HC",
+    "incoterm": "FOB",
+    "discharge_port": "Santos",
+    "carrier": "MSC",
+    "origin": "Belgium",
+    "estimated_arrival_date": null,
+    "discrepancies": [
+      "Gross weight discrepancy of 450 kg: BL states 22,400 kg while Invoice and Packing List state 21,950 kg.",
+      "Incoterm and freight inconsistency: Commercial Invoice specifies FOB Antwerp, but BL records freight as Freight Prepaid."
+    ]
+  }
+}

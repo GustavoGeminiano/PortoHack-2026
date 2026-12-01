@@ -1,314 +1,309 @@
-"""Testes unitários e de integração para o Módulo E (Parecer Executivo) e Pipeline Orquestrador."""
-import json
+"""Unit and integration tests for Module E (Executive Opinion) and Orchestrator Pipeline."""
 import unittest
-from pathlib import Path
 
-from datawave.engine.cost import carregar_tarifas, gerar_recomendacao
-from datawave.engine.risk import simular_permanencia_monte_carlo
-from datawave.schemas import OperacaoExtraida, TarifasConfig
+from datawave.engine.cost import generate_recommendation
+from datawave.engine.risk import simulate_dwell_monte_carlo
+from datawave.schemas import (
+    DecisionRecommendation,
+    DwellRiskResult,
+    ExtractedOperation,
+    TariffsConfig,
+)
 
 
 class TestReportAndPipeline(unittest.TestCase):
     def setUp(self):
-        self.operacao = OperacaoExtraida(
+        self.operation = ExtractedOperation(
             ncm="3808.93.29",
-            descricao="Defensivos Agrícolas",
-            valor_lote_usd=128500.0,
-            qtd_conteineres=1,
+            description="Agricultural Pesticides",
+            batch_value_usd=128500.0,
+            container_count=1,
             incoterm="FOB",
-            porto_descarga="Santos",
-            divergencias=["Inconsistência cadastral: A01 · Registro de Aptidão ausente"]
+            discharge_port="Santos",
+            discrepancies=["Catalog inconsistency: A01 · Fitness Registration missing"],
         )
-        self.tarifas = TarifasConfig(
-            cambio_usd_brl=5.50,
-            free_time_demurrage_dias=5,
-            demurrage_diaria_usd=150.0
+        self.tariffs = TariffsConfig(
+            exchange_rate_usd_brl=5.50,
+            free_time_demurrage_days=5,
+            demurrage_daily_usd=150.0,
         )
-        self.risco = simular_permanencia_monte_carlo(
-            operacao=self.operacao,
-            orgao_anuente=True,
-            operador_oea=False,
-            free_time_dias=5,
+        self.risk = simulate_dwell_monte_carlo(
+            operation=self.operation,
+            consenting_agency=True,
+            aeo_operator=False,
+            free_time_days=5,
             seed=42,
-            n_amostras=5000
+            n_samples=5000,
         )
-        self.recomendacao = gerar_recomendacao(
-            op=self.operacao,
-            tarifas=self.tarifas,
-            distribuicao_permanencia=self.risco.distribuicao_dias
-        )
-
-    def test_gerar_parecer_executivo_estrutura_e_validacao(self):
-        """Valida se o parecer executivo é gerado com todas as seções e passa no validador estrito."""
-        from datawave.engine.report import gerar_parecer_executivo, validar_conformidade_relatorio
-
-        parecer = gerar_parecer_executivo(
-            operacao=self.operacao,
-            tarifas=self.tarifas,
-            risco=self.risco,
-            recomendacao=self.recomendacao
+        self.recommendation = generate_recommendation(
+            op=self.operation,
+            tariffs=self.tariffs,
+            dwell_distribution=self.risk.days_distribution,
         )
 
-        self.assertIn("PARECER TÉCNICO ADUANEIRO", parecer.texto)
-        self.assertIn("1. IDENTIFICAÇÃO DA OPERAÇÃO", parecer.texto)
-        self.assertIn("2. AUDITORIA PREVENTIVA DE CATÁLOGO", parecer.texto)
-        self.assertIn("3. AVALIAÇÃO PROBABILÍSTICA DE PERMANÊNCIA", parecer.texto)
-        self.assertIn("4. MATRIZ FINANCEIRA COMPARATIVA", parecer.texto)
-        self.assertIn("5. PARECER PRESCRITIVO E INSTRUÇÃO DE TRÂNSITO", parecer.texto)
-        self.assertTrue(parecer.valido)
+    def test_generate_executive_opinion_structure_and_validation(self):
+        """Validates that the executive opinion is generated with all sections and passes strict validation."""
+        from datawave.engine.report import generate_executive_opinion, validate_report_compliance
 
-        # O validador estrito deve aprovar sem erros
-        valido, inconsistencias = validar_conformidade_relatorio(parecer.texto, parecer.valores_esperados)
-        self.assertTrue(valido)
-        self.assertEqual(len(inconsistencias), 0)
-
-    def test_validador_regex_detecta_divergencia_injetada(self):
-        """Valida se o validador por expressões regulares barra números alterados no texto."""
-        from datawave.engine.report import (
-            RelatorioInconsistenteError,
-            gerar_parecer_executivo,
-            validar_conformidade_relatorio,
+        opinion = generate_executive_opinion(
+            operation=self.operation,
+            tariffs=self.tariffs,
+            risk=self.risk,
+            recommendation=self.recommendation,
         )
 
-        parecer = gerar_parecer_executivo(
-            operacao=self.operacao,
-            tarifas=self.tarifas,
-            risco=self.risco,
-            recomendacao=self.recomendacao
+        self.assertIn("TECHNICAL CUSTOMS OPINION", opinion.text)
+        self.assertIn("1. OPERATION IDENTIFICATION", opinion.text)
+        self.assertIn("2. PREVENTIVE CATALOG AUDIT", opinion.text)
+        self.assertIn("3. PROBABILISTIC DWELL-TIME ASSESSMENT", opinion.text)
+        self.assertIn("4. COMPARATIVE FINANCIAL MATRIX", opinion.text)
+        self.assertIn("5. PRESCRIPTIVE OPINION AND TRANSIT INSTRUCTION", opinion.text)
+        self.assertTrue(opinion.valid)
+
+        # Strict validator must approve with zero errors
+        valid, inconsistencies = validate_report_compliance(opinion.text, opinion.expected_values)
+        self.assertTrue(valid)
+        self.assertEqual(len(inconsistencies), 0)
+
+    def test_regex_validator_detects_injected_discrepancy(self):
+        """Validates that the regex validator blocks altered monetary numbers in the text."""
+        from datawave.engine.report import generate_executive_opinion, validate_report_compliance
+
+        opinion = generate_executive_opinion(
+            operation=self.operation,
+            tariffs=self.tariffs,
+            risk=self.risk,
+            recommendation=self.recommendation,
         )
 
-        # Injeta um valor monetário corrompido no texto
-        texto_corrompido = parecer.texto.replace("R$ 5,50", "R$ 9,99")
-        valido, inconsistencias = validar_conformidade_relatorio(texto_corrompido, parecer.valores_esperados)
-        self.assertFalse(valido)
-        self.assertGreater(len(inconsistencias), 0)
+        # Inject a corrupted monetary value into the text
+        corrupted_text = opinion.text.replace("BRL 5.50", "BRL 9.99")
+        valid, inconsistencies = validate_report_compliance(corrupted_text, opinion.expected_values)
+        self.assertFalse(valid)
+        self.assertGreater(len(inconsistencies), 0)
 
-    def test_pipeline_orquestrador_execucao_completa(self):
-        """Valida o encadeamento ponta a ponta do pipeline DataWave."""
-        from datawave.pipeline import executar_pipeline_datawave
+    def test_orchestrator_pipeline_full_execution(self):
+        """Validates end-to-end execution of the DataWave pipeline."""
+        from datawave.pipeline import run_datawave_pipeline
 
         payload = {
             "ncm": "38089329",
-            "descricao": "Defensivos Agrícolas Anápolis",
-            "valor_lote_usd": 128500.0,
-            "qtd_conteineres": 1,
-            "porto_descarga": "Santos",
-            "free_time_dias": 5,
-            "demurrage_diaria_usd": 150.0,
-            "cambio_usd_brl": 5.50,
-            "orgao_anuente": True,
-            "operador_oea": False,
-            "divergencias": ["A01 ausente"]
+            "description": "Agricultural Pesticides Anapolis",
+            "batch_value_usd": 128500.0,
+            "container_count": 1,
+            "discharge_port": "Santos",
+            "free_time_days": 5,
+            "demurrage_daily_usd": 150.0,
+            "exchange_rate_usd_brl": 5.50,
+            "consenting_agency": True,
+            "aeo_operator": False,
+            "discrepancies": ["A01 missing"],
         }
 
-        resultado = executar_pipeline_datawave(payload)
+        result = run_datawave_pipeline(payload)
 
-        self.assertIn("trace_id", resultado)
-        self.assertIn("operacao", resultado)
-        self.assertIn("risco", resultado)
-        self.assertIn("custo", resultado)
-        self.assertIn("parecer", resultado)
-        self.assertEqual(resultado["custo"]["opcao_recomendada"], "RETROPORTO")
-        self.assertTrue(resultado["parecer"]["valido"])
+        self.assertIn("trace_id", result)
+        self.assertIn("operation", result)
+        self.assertIn("risk", result)
+        self.assertIn("cost", result)
+        self.assertIn("opinion", result)
+        self.assertEqual(result["cost"]["recommended_option"], "DRY_PORT")
+        self.assertTrue(result["opinion"]["valid"])
 
-    def test_pipeline_com_agente_integrado(self):
-        """Valida se o pipeline executa com o cliente do agente integrado (U1-U4) e registra trilha."""
-        from datawave.pipeline import executar_pipeline_datawave
+    def test_pipeline_with_integrated_agent(self):
+        """Validates that the pipeline runs with the integrated agent client (U1-U4) and logs audit trail."""
+        from datawave.pipeline import run_datawave_pipeline
 
         payload = {
             "ncm": "2204.21.00",
-            "descricao": "Vinho Fino Casal Branco Fernão Pires",
-            "valor_lote_usd": 65000.0,
-            "qtd_conteineres": 1,
-            "porto_descarga": "Santos",
-            "free_time_dias": 7,
-            "demurrage_diaria_usd": 150.0,
-            "cambio_usd_brl": 5.50,
-            "orgao_anuente": True,
-            "operador_oea": False
+            "description": "Casal Branco Fernao Pires Fine Wine",
+            "batch_value_usd": 65000.0,
+            "container_count": 1,
+            "discharge_port": "Santos",
+            "free_time_days": 7,
+            "demurrage_daily_usd": 150.0,
+            "exchange_rate_usd_brl": 5.50,
+            "consenting_agency": True,
+            "aeo_operator": False,
         }
 
-        resultado = executar_pipeline_datawave(payload, usar_agente=True)
-        self.assertIn("trace_id", resultado)
-        self.assertIn("modo_agente", resultado)
-        self.assertIn("agente_dados", resultado)
-        self.assertIn("mercado", resultado["agente_dados"])
-        self.assertIn("atributos", resultado["agente_dados"])
-        self.assertTrue(resultado["parecer"]["valido"])
-        self.assertIn("plano_correcoes", resultado)
-        self.assertGreaterEqual(resultado["plano_correcoes"]["total_pendencias"], 1)
+        result = run_datawave_pipeline(payload, use_agent=True)
+        self.assertIn("trace_id", result)
+        self.assertIn("agent_mode", result)
+        self.assertIn("agent_data", result)
+        self.assertIn("market", result["agent_data"])
+        self.assertIn("attributes", result["agent_data"])
+        self.assertTrue(result["opinion"]["valid"])
+        self.assertIn("correction_plan", result)
+        self.assertGreaterEqual(result["correction_plan"]["total_pending"], 1)
 
-    def test_pipeline_com_planilha_csv(self):
-        """Valida se o pipeline processa uma planilha CSV completa com auditoria documental."""
-        from datawave.pipeline import executar_pipeline_datawave
+    def test_pipeline_with_csv_spreadsheet(self):
+        """Validates that the pipeline processes a full CSV spreadsheet with document audit."""
+        from datawave.pipeline import run_datawave_pipeline
 
-        csv_data = """ncm,descricao,quantidade,valor_total_usd,peso_bruto_bl_kg,peso_bruto_packing_kg,incoterm,porto_descarga
-2204.21.00,Vinho Casal Branco,1200,68500.0,14500.0,14050.0,FOB,Santos
+        csv_data = """ncm,description,quantity,total_value_usd,bl_gross_weight_kg,packing_gross_weight_kg,incoterm,discharge_port
+2204.21.00,Casal Branco Wine,1200,68500.0,14500.0,14050.0,FOB,Santos
 """
         payload = {}
-        resultado = executar_pipeline_datawave(payload, planilha_csv=csv_data, usar_agente=True)
-        self.assertEqual(resultado["operacao"]["ncm"], "2204.21.00")
-        self.assertEqual(resultado["operacao"]["valor_lote_usd"], 68500.0)
-        self.assertTrue(any("450" in d for d in resultado["operacao"]["divergencias"]))
-        self.assertIn("plano_correcoes", resultado)
-        correcoes = resultado["plano_correcoes"]["correcoes"]
-        self.assertTrue(any(c["categoria"] == "Documental" for c in correcoes))
+        result = run_datawave_pipeline(payload, spreadsheet_csv=csv_data, use_agent=True)
+        self.assertEqual(result["operation"]["ncm"], "2204.21.00")
+        self.assertEqual(result["operation"]["batch_value_usd"], 68500.0)
+        self.assertTrue(any("450" in d for d in result["operation"]["discrepancies"]))
+        self.assertIn("correction_plan", result)
+        corrections = result["correction_plan"]["corrections"]
+        self.assertTrue(any(c["category"] == "Documentary" for c in corrections))
 
-    def test_pipeline_com_rota_comex_e_linha_do_tempo(self):
-        """Valida se o pipeline constrói o objeto rota_comex e a linha_do_tempo com 3 estágios operacionais."""
-        from datawave.pipeline import executar_pipeline_datawave
+    def test_pipeline_with_trade_route_and_timeline(self):
+        """Validates that the pipeline builds trade_route and timeline with 3 operational stages."""
+        from datawave.pipeline import run_datawave_pipeline
 
         payload = {
             "ncm": "38089329",
-            "descricao": "Herbicidas para lavoura",
-            "valor_lote_usd": 128500.0,
-            "free_time_dias": 5
+            "description": "Crop herbicides",
+            "batch_value_usd": 128500.0,
+            "free_time_days": 5,
         }
-        resultado = executar_pipeline_datawave(payload, usar_agente=True)
-        self.assertIn("rota_comex", resultado)
-        rota = resultado["rota_comex"]
-        self.assertIn("origem", rota)
-        self.assertIn("porto_descarga", rota)
-        self.assertIn("destino_final", rota)
-        self.assertIn("rota_formatada", rota)
-        self.assertTrue("China" in rota["origem"] or "China" in rota["rota_formatada"])
-        self.assertTrue("Santos" in rota["porto_descarga"] or "Santos" in rota["rota_formatada"])
-        self.assertTrue("Anápolis" in rota["destino_final"] or "Anápolis" in rota["rota_formatada"])
+        result = run_datawave_pipeline(payload, use_agent=True)
+        self.assertIn("trade_route", result)
+        route = result["trade_route"]
+        self.assertIn("origin", route)
+        self.assertIn("discharge_port", route)
+        self.assertIn("final_destination", route)
+        self.assertIn("formatted_route", route)
+        self.assertTrue("China" in route["origin"] or "China" in route["formatted_route"])
+        self.assertTrue("Santos" in route["discharge_port"] or "Santos" in route["formatted_route"])
+        self.assertTrue("Anapolis" in route["final_destination"] or "Anapolis" in route["formatted_route"])
 
-        self.assertIn("linha_do_tempo", resultado)
-        timeline = resultado["linha_do_tempo"]
+        self.assertIn("timeline", result)
+        timeline = result["timeline"]
         self.assertEqual(len(timeline), 3)
-        self.assertEqual(timeline[0]["faixa_dias"], "0 a 5 dias")
-        self.assertIn("Free Time", timeline[0]["fase"])
-        self.assertTrue(any(term in timeline[1]["fase"] for term in ["Conferência", "Retenção", "Inspeção", "MAPA"]))
-        self.assertTrue(any(term in timeline[2]["fase"] for term in ["Entrega Final", "Desembaraço", "Trânsito"]))
+        self.assertEqual(timeline[0]["day_range"], "0 to 5 days")
+        self.assertIn("Free Time", timeline[0]["phase"])
+        self.assertTrue(any(term in timeline[1]["phase"] for term in ["Verification", "Retention", "Inspection", "MAPA"]))
+        self.assertTrue(any(term in timeline[2]["phase"] for term in ["Final Delivery", "Clearance", "Transit"]))
 
-    def test_linha_do_tempo_gerada_pelo_agente_logcomex_dinamica(self):
-        """Valida que a linha do tempo gerada pelo agente varia conforme o NCM e perfil, sem 7 em 7 dias fixos."""
+    def test_dynamic_timeline_generated_by_logcomex_agent(self):
+        """Validates that the agent-generated timeline varies by NCM and profile, without fixed 7-day chunks."""
         from datawave.agent_client import FakeAgent
-        from datawave.engine.report import gerar_linha_do_tempo_via_agente_logcomex
-        from datawave.schemas import OperacaoExtraida, ResultadoRiscoPermanencia, TarifasConfig, RecomendacaoDecisao
+        from datawave.engine.report import generate_timeline_via_logcomex_agent
 
         client = FakeAgent()
 
-        # Teste 1: NCM 3808 (Defensivos Agrícolas / MAPA)
-        op_3808 = OperacaoExtraida(
+        # Test 1: NCM 3808 (Agricultural Pesticides / MAPA)
+        op_3808 = ExtractedOperation(
             ncm="3808.93.29",
-            descricao="Herbicida glifosato",
-            valor_lote_usd=128500.0,
-            porto_descarga="Santos",
-            destino_final="Anápolis/GO (DAA)"
+            description="Glyphosate herbicide",
+            batch_value_usd=128500.0,
+            discharge_port="Santos",
+            final_destination="Anapolis/GO (DAA)",
         )
-        risco_3808 = ResultadoRiscoPermanencia(
-            canal_mais_provavel="vermelho",
-            permanencia_media=14.5,
-            permanencia_p50=12.0,
-            permanencia_p90=17.0,
-            probabilidade_estouro_free_time=0.82,
-            distribuicao_dias={10: 0.1, 14: 0.4, 17: 0.5},
-            fonte_parametros="agente"
+        risk_3808 = DwellRiskResult(
+            most_likely_channel="red",
+            mean_dwell=14.5,
+            p50_dwell=12.0,
+            p90_dwell=17.0,
+            free_time_breach_probability=0.82,
+            days_distribution={10: 0.1, 14: 0.4, 17: 0.5},
+            parameters_source="agent",
         )
-        tarifas_3808 = TarifasConfig(free_time_demurrage_dias=5, demurrage_diaria_usd=120.0)
-        rec_3808 = RecomendacaoDecisao(
-            opcao_recomendada="RETROPORTO",
-            custo_esperado_cais_brl=69271.12,
-            custo_esperado_retro_brl=4235.12,
-            economia_esperada_brl=65036.0,
-            probabilidade_estouro_free_time=0.82,
-            p90_dias_permanencia=17.0,
-            justificativa="Retenção crítica fitossanitária."
+        tariffs_3808 = TariffsConfig(free_time_demurrage_days=5, demurrage_daily_usd=120.0)
+        rec_3808 = DecisionRecommendation(
+            recommended_option="DRY_PORT",
+            expected_quay_cost_brl=69271.12,
+            expected_dry_port_cost_brl=4235.12,
+            expected_savings_brl=65036.0,
+            free_time_breach_probability=0.82,
+            p90_dwell_days=17,
+            justification="Critical phytosanitary retention.",
         )
 
-        timeline_3808 = gerar_linha_do_tempo_via_agente_logcomex(client, op_3808, risco_3808, tarifas_3808, rec_3808)
+        timeline_3808 = generate_timeline_via_logcomex_agent(client, op_3808, risk_3808, tariffs_3808, rec_3808)
         self.assertEqual(len(timeline_3808), 3)
-        self.assertEqual(timeline_3808[0].faixa_dias, "0 a 5 dias")
-        self.assertEqual(timeline_3808[1].faixa_dias, "5 a 17 dias")
-        self.assertEqual(timeline_3808[2].faixa_dias, "17+ dias")
-        self.assertTrue("MAPA" in timeline_3808[1].fase or "Vermelho" in timeline_3808[1].fase)
+        self.assertEqual(timeline_3808[0].day_range, "0 to 5 days")
+        self.assertEqual(timeline_3808[1].day_range, "5 to 17 days")
+        self.assertEqual(timeline_3808[2].day_range, "17+ days")
+        self.assertTrue("MAPA" in timeline_3808[1].phase or "Red" in timeline_3808[1].phase)
 
-        # Teste 2: NCM 8525 (Eletrônicos / Canal Amarelo RFB)
-        op_8525 = OperacaoExtraida(
+        # Test 2: NCM 8525 (Electronics / RFB Yellow Channel)
+        op_8525 = ExtractedOperation(
             ncm="8525.80.90",
-            descricao="Câmeras digitais",
-            valor_lote_usd=412000.0,
-            porto_descarga="Santos",
-            destino_final="São Paulo/SP"
+            description="Digital cameras",
+            batch_value_usd=412000.0,
+            discharge_port="Santos",
+            final_destination="Sao Paulo/SP",
         )
-        risco_8525 = ResultadoRiscoPermanencia(
-            canal_mais_provavel="amarelo",
-            permanencia_media=5.5,
-            permanencia_p50=4.2,
-            permanencia_p90=11.0,
-            probabilidade_estouro_free_time=0.45,
-            distribuicao_dias={4: 0.3, 6: 0.5, 11: 0.2},
-            fonte_parametros="agente"
+        risk_8525 = DwellRiskResult(
+            most_likely_channel="yellow",
+            mean_dwell=5.5,
+            p50_dwell=4.2,
+            p90_dwell=11.0,
+            free_time_breach_probability=0.45,
+            days_distribution={4: 0.3, 6: 0.5, 11: 0.2},
+            parameters_source="agent",
         )
-        tarifas_8525 = TarifasConfig(free_time_demurrage_dias=7, demurrage_diaria_usd=100.0)
-        rec_8525 = RecomendacaoDecisao(
-            opcao_recomendada="CAIS",
-            custo_esperado_cais_brl=3000.0,
-            custo_esperado_retro_brl=3800.0,
-            economia_esperada_brl=800.0,
-            probabilidade_estouro_free_time=0.45,
-            p90_dias_permanencia=11.0,
-            justificativa="Liberação rápida no cais."
+        tariffs_8525 = TariffsConfig(free_time_demurrage_days=7, demurrage_daily_usd=100.0)
+        rec_8525 = DecisionRecommendation(
+            recommended_option="QUAY",
+            expected_quay_cost_brl=3000.0,
+            expected_dry_port_cost_brl=3800.0,
+            expected_savings_brl=800.0,
+            free_time_breach_probability=0.45,
+            p90_dwell_days=11,
+            justification="Fast release at quay.",
         )
 
-        timeline_8525 = gerar_linha_do_tempo_via_agente_logcomex(client, op_8525, risco_8525, tarifas_8525, rec_8525)
+        timeline_8525 = generate_timeline_via_logcomex_agent(client, op_8525, risk_8525, tariffs_8525, rec_8525)
         self.assertEqual(len(timeline_8525), 3)
-        self.assertEqual(timeline_8525[0].faixa_dias, "0 a 7 dias")
-        self.assertEqual(timeline_8525[1].faixa_dias, "7 a 11 dias")
-        self.assertEqual(timeline_8525[2].faixa_dias, "11+ dias")
-        self.assertNotEqual(timeline_3808[1].faixa_dias, timeline_8525[1].faixa_dias)
+        self.assertEqual(timeline_8525[0].day_range, "0 to 7 days")
+        self.assertEqual(timeline_8525[1].day_range, "7 to 11 days")
+        self.assertEqual(timeline_8525[2].day_range, "11+ days")
+        self.assertNotEqual(timeline_3808[1].day_range, timeline_8525[1].day_range)
 
-    def test_linha_do_tempo_autoral_cinco_campos_todos_ncms(self):
-        """Valida se a linha do tempo autoral preenche com precisão todos os 5 campos para múltiplos NCMs e genéricos."""
+    def test_authored_timeline_five_fields_all_ncms(self):
+        """Validates that the authored timeline accurately populates all 5 fields for multiple NCMs and generics."""
         from datawave.agent_client import FakeAgent
-        from datawave.engine.report import gerar_linha_do_tempo_via_agente_logcomex
-        from datawave.schemas import OperacaoExtraida, ResultadoRiscoPermanencia, TarifasConfig, RecomendacaoDecisao
+        from datawave.engine.report import generate_timeline_via_logcomex_agent
 
         client = FakeAgent()
 
-        casos = [
-            ("2204.21.00", "Vinho do Porto", 10, 21.0, "vermelho", "RETROPORTO"),
-            ("2106.90.90", "Suplementos alimentares", 7, 14.0, "amarelo", "RETROPORTO"),
-            ("2905.11.00", "Metanol químico", 7, 13.0, "vermelho", "RETROPORTO"),
-            ("8481.80.95", "Válvulas industriais de controle", 7, 12.0, "verde", "CAIS"),
+        cases = [
+            ("2204.21.00", "Port Wine", 10, 21, "red", "DRY_PORT"),
+            ("2106.90.90", "Food supplements", 7, 14, "yellow", "DRY_PORT"),
+            ("2905.11.00", "Chemical methanol", 7, 13, "red", "DRY_PORT"),
+            ("8481.80.95", "Industrial control valves", 7, 12, "green", "QUAY"),
         ]
 
-        for ncm, desc, ft, p90, canal, opcao in casos:
-            op = OperacaoExtraida(ncm=ncm, descricao=desc, valor_lote_usd=80000.0, porto_descarga="Santos")
-            risco = ResultadoRiscoPermanencia(
-                canal_mais_provavel=canal,
-                permanencia_media=p90 - 2,
-                permanencia_p50=p90 - 4,
-                permanencia_p90=p90,
-                probabilidade_estouro_free_time=0.6,
-                distribuicao_dias={int(p90): 1.0},
-                fonte_parametros="agente"
+        for ncm, desc, ft, p90, channel, option in cases:
+            op = ExtractedOperation(ncm=ncm, description=desc, batch_value_usd=80000.0, discharge_port="Santos")
+            risk = DwellRiskResult(
+                most_likely_channel=channel,
+                mean_dwell=p90 - 2,
+                p50_dwell=p90 - 4,
+                p90_dwell=p90,
+                free_time_breach_probability=0.6,
+                days_distribution={int(p90): 1.0},
+                parameters_source="agent",
             )
-            tarifas = TarifasConfig(free_time_demurrage_dias=ft, demurrage_diaria_usd=150.0)
-            rec = RecomendacaoDecisao(
-                opcao_recomendada=opcao,
-                custo_esperado_cais_brl=12000.0,
-                custo_esperado_retro_brl=5000.0,
-                economia_esperada_brl=7000.0,
-                probabilidade_estouro_free_time=0.6,
-                p90_dias_permanencia=p90,
-                justificativa="Parecer técnico"
+            tariffs = TariffsConfig(free_time_demurrage_days=ft, demurrage_daily_usd=150.0)
+            rec = DecisionRecommendation(
+                recommended_option=option,
+                expected_quay_cost_brl=12000.0,
+                expected_dry_port_cost_brl=5000.0,
+                expected_savings_brl=7000.0,
+                free_time_breach_probability=0.6,
+                p90_dwell_days=p90,
+                justification="Technical opinion",
             )
 
-            timeline = gerar_linha_do_tempo_via_agente_logcomex(client, op, risco, tarifas, rec)
+            timeline = generate_timeline_via_logcomex_agent(client, op, risk, tariffs, rec)
             self.assertEqual(len(timeline), 3)
-            for estagio in timeline:
-                self.assertTrue(bool(estagio.faixa_dias), f"faixa_dias vazia para NCM {ncm}")
-                self.assertTrue(bool(estagio.fase), f"fase vazia para NCM {ncm}")
-                self.assertTrue(bool(estagio.status_cais), f"status_cais vazio para NCM {ncm}")
-                self.assertTrue(bool(estagio.status_retro), f"status_retro vazio para NCM {ncm}")
-                self.assertTrue(bool(estagio.detalhes), f"detalhes vazios para NCM {ncm}")
+            for stage in timeline:
+                self.assertTrue(bool(stage.day_range), f"empty day_range for NCM {ncm}")
+                self.assertTrue(bool(stage.phase), f"empty phase for NCM {ncm}")
+                self.assertTrue(bool(stage.quay_status), f"empty quay_status for NCM {ncm}")
+                self.assertTrue(bool(stage.dry_port_status), f"empty dry_port_status for NCM {ncm}")
+                self.assertTrue(bool(stage.details), f"empty details for NCM {ncm}")
 
 
 if __name__ == "__main__":
     unittest.main()
-
-

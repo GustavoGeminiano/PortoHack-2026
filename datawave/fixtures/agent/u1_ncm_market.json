@@ -1,0 +1,57 @@
+{
+  "match_keyword": "wine market",
+  "match_keywords": [
+    "wine market",
+    "market for wine",
+    "wine statistics",
+    "market 2204.21.00",
+    "ncm market"
+  ],
+  "ncm": "2204.21.00",
+  "description": "Fresh grape wines in containers of 2L or less - Port of Santos",
+  "response": {
+    "ncm": "2204.21.00",
+    "period": "Last 12 months",
+    "monthly_volume": {
+      "2025-04": 32150000.0,
+      "2025-05": 35400000.0,
+      "2025-06": 38900000.0,
+      "2025-07": 41200000.0,
+      "2025-08": 48300000.0,
+      "2025-09": 54200000.0,
+      "2025-10": 58900000.0,
+      "2025-11": 51400000.0,
+      "2025-12": 39800000.0,
+      "2026-01": 22400000.0,
+      "2026-02": 26800000.0,
+      "2026-03": 33700000.0
+    },
+    "top_origins": [
+      "Chile",
+      "Argentina",
+      "Portugal",
+      "Italy",
+      "France",
+      "Spain"
+    ],
+    "top_importers": [
+      "Grand Cru Importadora Ltda",
+      "World Wine Comercial",
+      "Mistral Importadora",
+      "Vinci Vinhos Finos",
+      "Adega Alentejana"
+    ],
+    "arrival_to_clearance_days": {
+      "green_channel": 2.8,
+      "yellow_channel": 5.4,
+      "red_channel": 14.2
+    }
+  },
+  "metadata": {
+    "source": "Logcomex AI Platform",
+    "records_analyzed": 70983,
+    "total_fob_usd": 483200000.0,
+    "port": "Santos/SP",
+    "seasonal_note": "Import peak concentrated between August and November for year-end stocking."
+  }
+}

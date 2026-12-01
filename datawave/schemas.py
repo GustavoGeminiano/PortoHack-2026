@@ -1,7 +1,7 @@
-"""Modelos de dados e contratos Pydantic para o sistema DataWave.
+"""Pydantic data models and contracts for the DataWave system.
 
-Padroniza contratos de integração com o Agente Logcomex, parâmetros tarifários,
-resultados de simulação de permanência e recomendação logística (Cais vs. Retroporto).
+Standardizes integration contracts with the Logcomex Agent, tariff parameters,
+dwell-time simulation results, and logistics recommendations (Quay vs. Dry Port).
 """
 from __future__ import annotations
 
@@ -11,199 +11,199 @@ from pydantic import BaseModel, Field
 
 
 # ---------------------------------------------------------------------------
-# 1. Contratos de Comunicação com o Agente Logcomex
+# 1. Logcomex Agent Communication Contracts
 # ---------------------------------------------------------------------------
 
-class OperacaoExtraida(BaseModel):
-    """Dados consolidados extraídos de BL, Invoice e Packing List (U2)."""
-    ncm: str = Field(..., description="NCM da mercadoria (com ou sem formatação de pontos)")
-    descricao: str = Field(..., description="Descrição resumida do produto")
-    valor_lote_usd: float = Field(..., ge=0.0, description="Valor aduaneiro ou total do lote em USD")
-    qtd_conteineres: int = Field(1, ge=1, description="Quantidade de contêineres envolvidos")
-    tipo_conteiner: str = Field("40HC", description="Tipo do contêiner (ex.: 20DRY, 40DRY, 40HC, REEFER)")
-    incoterm: Optional[str] = Field(None, description="Termo de comércio internacional (FOB, CIF, CFR, etc.)")
-    porto_descarga: Optional[str] = Field("Santos", description="Porto de descarga da carga")
-    armador: Optional[str] = Field(None, description="Companhia de navegação marítima emitente do BL")
-    origem: Optional[str] = Field(None, description="País de procedência/origem da mercadoria")
-    porto_embarque: Optional[str] = Field(None, description="Porto de embarque da mercadoria (POL)")
-    destino_final: Optional[str] = Field(None, description="Destino final da carga (recinto alfandegado ou planta)")
-    rota_completa: Optional[str] = Field(None, description="Rota logística formatada: Origem -> Porto Descarga -> Destino Final")
-    volume_teus_recorte: Optional[str] = Field(None, description="Estatística de TEUs apurados no histórico da rota")
-    data_chegada_prevista: Optional[date] = Field(None, description="Data estimada de atracação/chegada (ETA)")
-    divergencias: List[str] = Field(default_factory=list, description="Lista de inconsistências apuradas entre os documentos")
+class ExtractedOperation(BaseModel):
+    """Consolidated data extracted from BL, Invoice, and Packing List (U2)."""
+    ncm: str = Field(..., description="Merchandise NCM code (with or without dot formatting)")
+    description: str = Field(..., description="Brief product description")
+    batch_value_usd: float = Field(..., ge=0.0, description="Customs or total batch value in USD")
+    container_count: int = Field(1, ge=1, description="Number of containers involved")
+    container_type: str = Field("40HC", description="Container type (e.g., 20DRY, 40DRY, 40HC, REEFER)")
+    incoterm: Optional[str] = Field(None, description="International trade term (FOB, CIF, CFR, etc.)")
+    discharge_port: Optional[str] = Field("Santos", description="Port of discharge")
+    carrier: Optional[str] = Field(None, description="Ocean carrier issuing the BL")
+    origin: Optional[str] = Field(None, description="Country of origin/provenance")
+    loading_port: Optional[str] = Field(None, description="Port of loading (POL)")
+    final_destination: Optional[str] = Field(None, description="Final cargo destination (bonded facility or plant)")
+    full_route: Optional[str] = Field(None, description="Formatted logistics route: Origin -> Discharge Port -> Final Destination")
+    route_teus_volume: Optional[str] = Field(None, description="Historical TEU volume statistics for the route")
+    estimated_arrival_date: Optional[date] = Field(None, description="Estimated time of arrival (ETA)")
+    discrepancies: List[str] = Field(default_factory=list, description="List of inconsistencies found across documents")
 
 
-class MercadoNCM(BaseModel):
-    """Estatísticas de mercado e prazos de permanência em Santos (U1)."""
-    ncm: str = Field(..., description="NCM pesquisada")
-    periodo: str = Field("Últimos 12 meses", description="Janela temporal de análise")
-    volume_mensal: Optional[Dict[str, float]] = Field(None, description="Volume importado por mês (toneladas ou USD)")
-    origens_top: Optional[List[str]] = Field(None, description="Principais países de origem por volume")
-    importadores_top: Optional[List[str]] = Field(None, description="Principais importadores registrados")
-    total_importadores: Optional[int] = Field(None, description="Quantidade de importadores mapeados pela Logcomex")
-    total_exportadores: Optional[int] = Field(None, description="Quantidade de exportadores mapeados pela Logcomex")
-    fob_total_mercado_usd: Optional[float] = Field(None, description="Volume total FOB anual importado no Porto de Santos")
-    teus_registrados: Optional[str] = Field(None, description="Total de TEUs movimentados no recorte histórico Logcomex")
-    dias_chegada_desembaraco: Optional[Dict[str, float]] = Field(
-        None, description="Tempo médio de liberação em dias por canal de parametrização"
+class NCMMarket(BaseModel):
+    """Market statistics and dwell-time benchmarks in Santos (U1)."""
+    ncm: str = Field(..., description="Queried NCM code")
+    period: str = Field("Last 12 months", description="Analysis time window")
+    monthly_volume: Optional[Dict[str, float]] = Field(None, description="Monthly import volume (tons or USD)")
+    top_origins: Optional[List[str]] = Field(None, description="Top origin countries by volume")
+    top_importers: Optional[List[str]] = Field(None, description="Top registered importers")
+    total_importers: Optional[int] = Field(None, description="Number of importers mapped by Logcomex")
+    total_exporters: Optional[int] = Field(None, description="Number of exporters mapped by Logcomex")
+    total_market_fob_usd: Optional[float] = Field(None, description="Annual total FOB volume imported at Port of Santos")
+    registered_teus: Optional[str] = Field(None, description="Total TEUs handled in Logcomex historical slice")
+    arrival_to_clearance_days: Optional[Dict[str, float]] = Field(
+        None, description="Average clearance time in days by parameterization channel"
     )
 
 
-class SugestaoAtributos(BaseModel):
-    """Mapeamento de atributos normativos do Catálogo DUIMP sugeridos pelo agente (U3)."""
-    sugestoes: Dict[str, str] = Field(default_factory=dict, description="Código do atributo -> código da opção oficial")
-    incertos: List[str] = Field(default_factory=list, description="Atributos que necessitam de revisão documental humana")
+class AttributeSuggestion(BaseModel):
+    """Mapping of DUIMP Catalog regulatory attributes suggested by the agent (U3)."""
+    suggestions: Dict[str, str] = Field(default_factory=dict, description="Attribute code -> official option code")
+    uncertain: List[str] = Field(default_factory=list, description="Attributes requiring human document review")
 
 
 # ---------------------------------------------------------------------------
-# 2. Modelos de Configuração Tarifária (Cais vs. Retroporto)
+# 2. Tariff Configuration Models (Quay vs. Dry Port)
 # ---------------------------------------------------------------------------
 
-class FaixaArmazenagem(BaseModel):
-    """Faixa progressiva de armazenagem portuária no cais."""
-    dia_inicio: int = Field(..., ge=1, description="Dia inicial do período")
-    dia_fim: int = Field(..., ge=1, description="Dia final do período")
-    percentual_cif: float = Field(..., ge=0.0, description="Alíquota percentual sobre o valor CIF da carga para o período")
-    tarifa_minima_brl: float = Field(0.0, ge=0.0, description="Valor mínimo cobrado em BRL caso a alíquota resulte inferior")
+class StorageTier(BaseModel):
+    """Progressive port storage tier at the quay."""
+    start_day: int = Field(..., ge=1, description="Start day of the period")
+    end_day: int = Field(..., ge=1, description="End day of the period")
+    cif_percentage: float = Field(..., ge=0.0, description="Percentage rate on cargo CIF value for the period")
+    min_fee_brl: float = Field(0.0, ge=0.0, description="Minimum fee in BRL if percentage calculation is lower")
 
 
-def _faixas_armazenagem_padrao() -> List[FaixaArmazenagem]:
+def _default_storage_tiers() -> List[StorageTier]:
     return [
-        FaixaArmazenagem(dia_inicio=1, dia_fim=7, percentual_cif=0.0055, tarifa_minima_brl=950.0),
-        FaixaArmazenagem(dia_inicio=8, dia_fim=14, percentual_cif=0.0120, tarifa_minima_brl=1800.0),
-        FaixaArmazenagem(dia_inicio=15, dia_fim=21, percentual_cif=0.0210, tarifa_minima_brl=3200.0),
-        FaixaArmazenagem(dia_inicio=22, dia_fim=30, percentual_cif=0.0350, tarifa_minima_brl=5000.0),
-        FaixaArmazenagem(dia_inicio=31, dia_fim=90, percentual_cif=0.0550, tarifa_minima_brl=8500.0),
+        StorageTier(start_day=1, end_day=7, cif_percentage=0.0055, min_fee_brl=950.0),
+        StorageTier(start_day=8, end_day=14, cif_percentage=0.0120, min_fee_brl=1800.0),
+        StorageTier(start_day=15, end_day=21, cif_percentage=0.0210, min_fee_brl=3200.0),
+        StorageTier(start_day=22, end_day=30, cif_percentage=0.0350, min_fee_brl=5000.0),
+        StorageTier(start_day=31, end_day=90, cif_percentage=0.0550, min_fee_brl=8500.0),
     ]
 
 
-class TarifasConfig(BaseModel):
-    """Estrutura paramétrica de custos portuários para o Porto de Santos."""
-    cambio_usd_brl: float = Field(5.20, gt=0.0, description="Taxa de câmbio PTAX USD/BRL")
-    free_time_demurrage_dias: int = Field(7, ge=0, description="Dias livres de sobre-estadia de contêiner cheio no cais")
-    free_time_detention_dias: int = Field(7, ge=0, description="Dias livres de sobre-estadia de contêiner vazio após desova")
-    
-    # Diárias de sobre-estadia cobradas pelo armador em USD
-    demurrage_diaria_usd: float = Field(150.0, ge=0.0, description="Diária de demurrage em USD por contêiner")
-    detention_diaria_usd: float = Field(130.0, ge=0.0, description="Diária de detention em USD por contêiner")
-    
-    # Armazenagem progressiva no cais (zona primária)
-    faixas_armazenagem_cais: List[FaixaArmazenagem] = Field(default_factory=_faixas_armazenagem_padrao)
-    
-    # Armazenagem em recinto alfandegado de retroporto / CLIA (zona secundária)
-    retro_diaria_brl_por_conteiner: float = Field(85.0, ge=0.0, description="Tarifa diária média de armazenagem no retroporto em BRL")
-    retro_seguro_percentual_cif: float = Field(0.0015, ge=0.0, description="Seguro aduaneiro sobre o valor CIF no recinto secundário")
-    
-    # Custos operacionais fixos de transferência para retroporto
-    frete_transferencia_dta_brl: float = Field(1200.0, ge=0.0, description="Frete rodoviário de transferência cais -> retroporto em BRL")
-    movimentacao_terminal_brl: float = Field(850.0, ge=0.0, description="Taxa de movimentação portuária de saída (THC/Capatazia) em BRL")
-    movimentacao_retro_brl: float = Field(450.0, ge=0.0, description="Taxa de recepção e movimentação interna no retroporto em BRL")
+class TariffsConfig(BaseModel):
+    """Parametric port cost structure for the Port of Santos."""
+    exchange_rate_usd_brl: float = Field(5.20, gt=0.0, description="PTAX USD/BRL exchange rate")
+    free_time_demurrage_days: int = Field(7, ge=0, description="Free days for full container demurrage at quay")
+    free_time_detention_days: int = Field(7, ge=0, description="Free days for empty container detention after stripping")
+
+    # Daily container overstay fees charged by the carrier in USD
+    demurrage_daily_usd: float = Field(150.0, ge=0.0, description="Daily demurrage rate in USD per container")
+    detention_daily_usd: float = Field(130.0, ge=0.0, description="Daily detention rate in USD per container")
+
+    # Progressive storage at the quay (primary zone)
+    quay_storage_tiers: List[StorageTier] = Field(default_factory=_default_storage_tiers)
+
+    # Storage in bonded dry port / CLIA (secondary zone)
+    dry_port_daily_brl_per_container: float = Field(85.0, ge=0.0, description="Average daily dry port storage rate in BRL")
+    dry_port_insurance_cif_percentage: float = Field(0.0015, ge=0.0, description="Customs insurance on CIF value in secondary zone")
+
+    # Fixed operational transfer costs to dry port
+    dta_transfer_freight_brl: float = Field(1200.0, ge=0.0, description="Road transfer freight quay -> dry port in BRL")
+    terminal_handling_brl: float = Field(850.0, ge=0.0, description="Gate-out terminal handling fee (THC) in BRL")
+    dry_port_handling_brl: float = Field(450.0, ge=0.0, description="Gate-in and internal handling fee at dry port in BRL")
 
 
 # ---------------------------------------------------------------------------
-# 3. Modelos de Resultado e Recomendação Decisória
+# 3. Result and Decision Recommendation Models
 # ---------------------------------------------------------------------------
 
-class ResultadoCustoDiario(BaseModel):
-    """Custo acumulado projetado para um número específico de dias de permanência."""
-    dias: int
-    custo_cais_brl: float
-    custo_retro_brl: float
-    armazenagem_cais_brl: float
-    demurrage_cais_brl: float
-    armazenagem_retro_brl: float
-    custos_fixos_transferencia_brl: float
-    detention_retro_brl: float
-    diferenca_economia_brl: float  # Custo Cais - Custo Retro (positivo indica que retroporto é mais barato)
+class DailyCostResult(BaseModel):
+    """Projected cumulative cost for a specific number of dwell days."""
+    days: int
+    quay_cost_brl: float
+    dry_port_cost_brl: float
+    quay_storage_brl: float
+    quay_demurrage_brl: float
+    dry_port_storage_brl: float
+    fixed_transfer_costs_brl: float
+    dry_port_detention_brl: float
+    savings_diff_brl: float  # Quay Cost - Dry Port Cost (positive means dry port is cheaper)
 
 
-class RecomendacaoDecisao(BaseModel):
-    """Recomendação estratégica final gerada pelo motor determinístico."""
-    opcao_recomendada: str = Field(..., description="'RETROPORTO' ou 'CAIS'")
-    dia_break_even: Optional[int] = Field(None, description="Dia de corte em que transferir para o retroporto passa a ser mais barato")
-    economia_esperada_brl: float = Field(..., description="Economia líquida estimada em BRL considerando a curva probabilística")
-    probabilidade_estouro_free_time: float = Field(..., ge=0.0, le=1.0, description="Probabilidade acumulada P(Permanência > Free Time)")
-    custo_esperado_cais_brl: float = Field(..., description="Valor esperado E[Custo Cais] ponderado pela probabilidade")
-    custo_esperado_retro_brl: float = Field(..., description="Valor esperado E[Custo Retroporto] ponderado pela probabilidade")
-    p90_dias_permanencia: int = Field(..., description="Percentil 90 do tempo estimado de permanência")
-    justificativa: str = Field(..., description="Explicação técnica com números auditados para o despachante aduaneiro")
-    curva_sensibilidade: List[ResultadoCustoDiario] = Field(default_factory=list, description="Projeção dia a dia para gráficos de decisão")
+class DecisionRecommendation(BaseModel):
+    """Final strategic recommendation generated by the deterministic engine."""
+    recommended_option: str = Field(..., description="'DRY_PORT' or 'QUAY'")
+    break_even_day: Optional[int] = Field(None, description="Cutoff day when transferring to dry port becomes cheaper")
+    expected_savings_brl: float = Field(..., description="Estimated net savings in BRL considering the probability curve")
+    free_time_breach_probability: float = Field(..., ge=0.0, le=1.0, description="Cumulative probability P(Dwell > Free Time)")
+    expected_quay_cost_brl: float = Field(..., description="Probability-weighted expected value E[Quay Cost]")
+    expected_dry_port_cost_brl: float = Field(..., description="Probability-weighted expected value E[Dry Port Cost]")
+    p90_dwell_days: int = Field(..., description="90th percentile of estimated dwell time")
+    justification: str = Field(..., description="Technical explanation with audited numbers for the customs broker")
+    sensitivity_curve: List[DailyCostResult] = Field(default_factory=list, description="Day-by-day projection for decision charts")
 
 
-class ResultadoRiscoPermanencia(BaseModel):
-    """Métricas probabilísticas geradas pela simulação de Monte Carlo de permanência (Módulo B)."""
-    permanencia_media: float = Field(..., ge=0.0, description="Média ponderada dos dias de permanência")
-    permanencia_p50: float = Field(..., ge=0.0, description="Mediana (Percentil 50) dos dias de permanência")
-    permanencia_p90: float = Field(..., ge=0.0, description="Percentil 90 (pior cenário com 90% de confiança)")
-    probabilidade_estouro_free_time: float = Field(..., ge=0.0, le=1.0, description="P(Permanência > Free Time de Demurrage)")
-    distribuicao_dias: Dict[int, float] = Field(..., description="Distribuição de probabilidade por dia de permanência")
-    canal_mais_provavel: str = Field(..., description="'verde', 'amarelo' ou 'vermelho'")
-    fatores_agravantes_aplicados: List[str] = Field(default_factory=list, description="Lista de modificadores de risco ativados")
-    fonte_parametros: str = Field(..., description="Origem dos parâmetros (agente | premissa | simulado)")
+class DwellRiskResult(BaseModel):
+    """Probabilistic metrics generated by Monte Carlo dwell simulation (Module B)."""
+    mean_dwell: float = Field(..., ge=0.0, description="Weighted mean of dwell days")
+    p50_dwell: float = Field(..., ge=0.0, description="Median (50th percentile) of dwell days")
+    p90_dwell: float = Field(..., ge=0.0, description="90th percentile (worst case at 90% confidence)")
+    free_time_breach_probability: float = Field(..., ge=0.0, le=1.0, description="P(Dwell > Demurrage Free Time)")
+    days_distribution: Dict[int, float] = Field(..., description="Probability distribution by dwell day")
+    most_likely_channel: str = Field(..., description="'green', 'yellow', or 'red'")
+    applied_risk_factors: List[str] = Field(default_factory=list, description="List of activated risk modifiers")
+    parameters_source: str = Field(..., description="Source of parameters (agent | assumption | simulated)")
 
 
-class EstagioLinhaDoTempo(BaseModel):
-    """Marco temporal e operacional estimado para a matriz comparativa de decisão."""
-    faixa_dias: str = Field(..., description="Faixa de dias da etapa (ex.: '0 a 5 dias', '5 a 17 dias', '17+ dias')")
-    fase: str = Field(..., description="Denominação da fase (ex.: 'Free Time Contratual', 'Retenção MAPA / Despacho', 'Entrega Final')")
-    status_cais: str = Field(..., description="Status e impacto de custos no Cais")
-    status_retro: str = Field(..., description="Status e impacto de custos no Retroporto")
-    detalhes: str = Field(..., description="Detalhamento das operações aduaneiras e logísticas")
+class TimelineStage(BaseModel):
+    """Estimated temporal and operational milestone for the comparative decision matrix."""
+    day_range: str = Field(..., description="Stage day range (e.g., '0 to 5 days', '5 to 17 days', '17+ days')")
+    phase: str = Field(..., description="Phase name (e.g., 'Contractual Free Time', 'MAPA Retention / Clearance', 'Final Delivery')")
+    quay_status: str = Field(..., description="Status and cost impact at Quay")
+    dry_port_status: str = Field(..., description="Status and cost impact at Dry Port")
+    details: str = Field(..., description="Breakdown of customs and logistics operations")
 
 
-class CronogramaLinhaDoTempo(BaseModel):
-    """Conjunto de marcos operacionais apurados e estimados pelo Agente Logcomex."""
-    ncm: str = Field(..., description="NCM analisada")
-    canal_esperado: str = Field("verde", description="Canal estimado de conferência")
-    justificativa_prazos: Optional[str] = Field(None, description="Explicação técnica dos prazos apurados pelo agente")
-    estagios: List[EstagioLinhaDoTempo] = Field(default_factory=list, description="Lista de estágios operacionais da carga")
+class TimelineSchedule(BaseModel):
+    """Set of operational milestones assessed and estimated by the Logcomex Agent."""
+    ncm: str = Field(..., description="Analyzed NCM")
+    expected_channel: str = Field("green", description="Estimated inspection channel")
+    timeline_justification: Optional[str] = Field(None, description="Technical explanation of timelines assessed by the agent")
+    stages: List[TimelineStage] = Field(default_factory=list, description="List of cargo operational stages")
 
 
 # ---------------------------------------------------------------------------
-# 4. Modelos de Planilha do Despachante e Auditoria Prescritiva
+# 4. Broker Spreadsheet & Prescriptive Audit Models
 # ---------------------------------------------------------------------------
 
-class ItemPlanilhaAduaneira(BaseModel):
-    """Representação canônica de um item extraído de planilha de despacho aduaneiro."""
-    ncm: str = Field(..., description="Classificação fiscal NCM")
-    descricao: str = Field(..., description="Descrição da mercadoria")
-    quantidade: float = Field(1.0, ge=0.0, description="Quantidade comercializada")
-    unidade_medida: str = Field("UN", description="Unidade estatística ou de medida")
-    valor_unitario_usd: float = Field(0.0, ge=0.0, description="Valor unitário em USD")
-    valor_total_usd: float = Field(0.0, ge=0.0, description="Valor total em USD")
-    peso_liquido_kg: Optional[float] = Field(None, ge=0.0, description="Peso líquido em kg")
-    peso_bruto_bl_kg: Optional[float] = Field(None, ge=0.0, description="Peso bruto no conhecimento BL")
-    peso_bruto_packing_kg: Optional[float] = Field(None, ge=0.0, description="Peso bruto no Packing List")
-    incoterm: str = Field("FOB", description="Termo internacional de comércio")
-    porto_descarga: str = Field("Santos", description="Porto de atracação/descarga")
-    origem: Optional[str] = Field(None, description="País ou procedência da mercadoria")
-    porto_embarque: Optional[str] = Field(None, description="Porto de embarque (POL)")
-    destino_final: Optional[str] = Field(None, description="Destino final da carga ou planta")
-    consignatario: Optional[str] = Field(None, description="Importador consignatário")
-    armador: Optional[str] = Field(None, description="Companhia de navegação marítima")
-    tipo_conteiner: str = Field("40HC", description="Tipo de equipamento")
-    free_time_dias: int = Field(5, ge=0, description="Dias livres de demurrage")
-    atributos_declarados: Dict[str, str] = Field(default_factory=dict, description="Atributos DUIMP declarados na planilha")
-    observacoes: Optional[str] = Field(None, description="Comentários adicionais")
+class CustomsSpreadsheetItem(BaseModel):
+    """Canonical representation of an item extracted from a customs clearance spreadsheet."""
+    ncm: str = Field(..., description="NCM tariff classification")
+    description: str = Field(..., description="Merchandise description")
+    quantity: float = Field(1.0, ge=0.0, description="Traded quantity")
+    unit_of_measure: str = Field("UN", description="Statistical or measurement unit")
+    unit_value_usd: float = Field(0.0, ge=0.0, description="Unit value in USD")
+    total_value_usd: float = Field(0.0, ge=0.0, description="Total value in USD")
+    net_weight_kg: Optional[float] = Field(None, ge=0.0, description="Net weight in kg")
+    bl_gross_weight_kg: Optional[float] = Field(None, ge=0.0, description="Gross weight on Bill of Lading (BL)")
+    packing_gross_weight_kg: Optional[float] = Field(None, ge=0.0, description="Gross weight on Packing List")
+    incoterm: str = Field("FOB", description="International trade term")
+    discharge_port: str = Field("Santos", description="Port of berthing/discharge")
+    origin: Optional[str] = Field(None, description="Country or provenance of merchandise")
+    loading_port: Optional[str] = Field(None, description="Port of loading (POL)")
+    final_destination: Optional[str] = Field(None, description="Final cargo or plant destination")
+    consignee: Optional[str] = Field(None, description="Consignee importer")
+    carrier: Optional[str] = Field(None, description="Ocean carrier")
+    container_type: str = Field("40HC", description="Equipment type")
+    free_time_days: int = Field(5, ge=0, description="Demurrage free days")
+    declared_attributes: Dict[str, str] = Field(default_factory=dict, description="DUIMP attributes declared in spreadsheet")
+    notes: Optional[str] = Field(None, description="Additional notes")
 
 
-class CorrecaoAduaneira(BaseModel):
-    """Ação prescritiva de correção aduaneira recomendada pelo Agente Logcomex."""
-    id: Optional[str] = Field(None, description="Identificador único da recomendação corretiva")
-    item_index: Optional[int] = Field(None, description="Número ordinal do item na planilha")
-    categoria: str = Field(..., description="Tipo de inconsistência (Peso, DUIMP, Incoterm, etc.)")
-    problema_identificado: Optional[str] = Field(None, description="Descrição objetiva da divergência")
-    problema_detectado: Optional[str] = Field(None, description="Sinônimo de problema_identificado")
-    acao_corretiva_sugerida: Optional[str] = Field(None, description="Instrução normativa de correção")
-    acao_prescrita: Optional[str] = Field(None, description="Sinônimo de acao_corretiva_sugerida")
-    prazo_limite: Optional[str] = Field(None, description="Momento limite para cumprimento da instrução")
-    fundamento_legal: Optional[str] = Field(None, description="Dispositivo legal ou portaria aplicável")
-    risco_mitigado: Optional[str] = Field(None, description="Penalidade ou auto de infração prevenido")
+class CustomsCorrection(BaseModel):
+    """Prescriptive customs correction action recommended by the Logcomex Agent."""
+    id: Optional[str] = Field(None, description="Unique identifier of the corrective recommendation")
+    item_index: Optional[int] = Field(None, description="Ordinal item number in the spreadsheet")
+    category: str = Field(..., description="Inconsistency type (Weight, DUIMP, Incoterm, etc.)")
+    identified_issue: Optional[str] = Field(None, description="Objective description of the discrepancy")
+    detected_issue: Optional[str] = Field(None, description="Synonym for identified_issue")
+    suggested_corrective_action: Optional[str] = Field(None, description="Regulatory correction instruction")
+    prescribed_action: Optional[str] = Field(None, description="Synonym for suggested_corrective_action")
+    deadline: Optional[str] = Field(None, description="Deadline to comply with the instruction")
+    legal_basis: Optional[str] = Field(None, description="Applicable legal provision or ordinance")
+    mitigated_risk: Optional[str] = Field(None, description="Penalty or fine prevented")
 
 
-class PlanoCorrecoesAduaneiras(BaseModel):
-    """Plano prescritivo consolidado de correções emitido pelo Agente Logcomex."""
-    total_divergencias: int = Field(0, ge=0, description="Quantidade de inconformidades apontadas")
-    total_pendencias: Optional[int] = Field(None, ge=0, description="Sinônimo de total_divergencias")
-    bloqueia_duimp: bool = Field(False, description="Indica se há pendência impeditiva de registro da DUIMP")
-    correcoes: List[CorrecaoAduaneira] = Field(default_factory=list, description="Lista de orientações de retificação")
+class CustomsCorrectionPlan(BaseModel):
+    """Consolidated prescriptive correction plan issued by the Logcomex Agent."""
+    total_discrepancies: int = Field(0, ge=0, description="Number of non-conformities identified")
+    total_pending: Optional[int] = Field(None, ge=0, description="Synonym for total_discrepancies")
+    blocks_duimp: bool = Field(False, description="Indicates whether there is a blocking issue for DUIMP registration")
+    corrections: List[CustomsCorrection] = Field(default_factory=list, description="List of rectification guidelines")

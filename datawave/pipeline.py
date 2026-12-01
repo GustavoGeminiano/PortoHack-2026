@@ -1,9 +1,9 @@
-"""Pipeline Orquestrador do DataWave.
+"""DataWave Orchestrator Pipeline.
 
-Encadeia todo o ciclo de vida do motor determinístico e do Agente Logcomex:
-Entrada Documental (U2) -> Inteligência de Mercado (U1) -> Auditoria Cadastral (U3) ->
-Simulação de Risco (Monte Carlo) -> Matriz de Custos & Break-even ->
-Parecer Executivo Validado (U4) -> Trilha de Auditoria (JSONL).
+Chains the full lifecycle of the deterministic engine and the Logcomex Agent:
+Document Input (U2) -> Market Intelligence (U1) -> Catalog Audit (U3) ->
+Risk Simulation (Monte Carlo) -> Cost & Break-Even Matrix ->
+Validated Executive Opinion (U4) -> Audit Trail (JSONL).
 """
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from datawave.agent_client import AgentClient, FakeAgent, LogcomexMCPAgent
-from datawave.engine.cost import carregar_tarifas, gerar_recomendacao
-from datawave.engine.report import ParecerExecutivo, gerar_parecer_executivo
-from datawave.engine.risk import simular_permanencia_monte_carlo
-from datawave.schemas import MercadoNCM, OperacaoExtraida, SugestaoAtributos, TarifasConfig
+from datawave.engine.cost import generate_recommendation, load_tariffs
+from datawave.engine.report import ExecutiveOpinion, generate_executive_opinion
+from datawave.engine.risk import simulate_dwell_monte_carlo
+from datawave.schemas import AttributeSuggestion, ExtractedOperation, NCMMarket, TariffsConfig
 
 logger = logging.getLogger(__name__)
 
@@ -28,326 +28,333 @@ LOGS_DIR = HERE / "logs"
 LOG_FILE = LOGS_DIR / "pipeline_runs.jsonl"
 
 
-def executar_pipeline_datawave(
+def run_datawave_pipeline(
     payload: Optional[Dict[str, Any]] = None,
-    tarifas_override: Optional[TarifasConfig] = None,
-    usar_agente: bool = False,
-    usar_mcp: bool = False,
+    tariffs_override: Optional[TariffsConfig] = None,
+    use_agent: bool = False,
+    use_mcp: bool = False,
     agent_client: Optional[AgentClient] = None,
-    planilha_csv: Optional[str] = None,
-    **kwargs: Any
+    spreadsheet_csv: Optional[str] = None,
+    **kwargs: Any,
 ) -> Dict[str, Any]:
-    """Executa o pipeline completo de decisão aduaneira e salva a auditoria em log."""
+    """Runs the complete customs decision pipeline and records the audit trail."""
     if payload is None:
         payload = {}
     t_start = time.perf_counter()
     trace_id = f"DW-{uuid.uuid4().hex[:8].upper()}"
     timestamp_iso = datetime.now(timezone.utc).isoformat()
 
-    csv_data = planilha_csv or payload.get("planilha_csv")
-    divergencias = list(payload.get("divergencias", []))
+    csv_data = spreadsheet_csv or payload.get("spreadsheet_csv")
+    discrepancies = list(payload.get("discrepancies", []))
     ncm = payload.get("ncm", "38089329")
-    descricao = payload.get("descricao", "Carga Geral")
-    valor_lote_usd = float(payload.get("valor_lote_usd", 128500.0))
-    qtd_conteineres = int(payload.get("qtd_conteineres", 1))
+    description = payload.get("description", "General Cargo")
+    batch_value_usd = float(payload.get("batch_value_usd", 128500.0))
+    container_count = int(payload.get("container_count", 1))
     incoterm = payload.get("incoterm", "FOB")
-    porto_descarga = payload.get("porto_descarga", "Santos")
+    discharge_port = payload.get("discharge_port", "Santos")
 
-    # Ingestão e consolidação prévia se planilha tabular foi fornecida
+    # Preliminary ingestion and consolidation if a tabular spreadsheet was provided
     if csv_data:
-        from datawave.engine.spreadsheet_parser import parsear_csv_planilha, consolidar_operacao_de_planilha
-        itens_planilha = parsear_csv_planilha(csv_data)
-        op_extraida, divs_planilha = consolidar_operacao_de_planilha(itens_planilha)
-        ncm = op_extraida.ncm
-        descricao = op_extraida.descricao
-        valor_lote_usd = op_extraida.valor_lote_usd
-        qtd_conteineres = op_extraida.qtd_conteineres
-        incoterm = op_extraida.incoterm or incoterm
-        porto_descarga = op_extraida.porto_descarga or porto_descarga
-        for d in divs_planilha:
-            if d not in divergencias:
-                divergencias.append(d)
+        from datawave.engine.spreadsheet_parser import (
+            consolidate_operation_from_spreadsheet,
+            parse_csv_spreadsheet,
+        )
+        spreadsheet_items = parse_csv_spreadsheet(csv_data)
+        extracted_op, spreadsheet_discs = consolidate_operation_from_spreadsheet(spreadsheet_items)
+        ncm = extracted_op.ncm
+        description = extracted_op.description
+        batch_value_usd = extracted_op.batch_value_usd
+        container_count = extracted_op.container_count
+        incoterm = extracted_op.incoterm or incoterm
+        discharge_port = extracted_op.discharge_port or discharge_port
+        for d in spreadsheet_discs:
+            if d not in discrepancies:
+                discrepancies.append(d)
 
-    agente_dados: Dict[str, Any] = {}
-    modo_agente = "DESATIVADO"
+    agent_data: Dict[str, Any] = {}
+    agent_mode = "DISABLED"
 
-    # 1. Integração com o Agente Logcomex (U1, U2 e U3)
+    # 1. Logcomex Agent Integration (U1, U2, and U3)
     client = agent_client
-    if usar_agente or agent_client is not None or usar_mcp:
+    if use_agent or agent_client is not None or use_mcp:
         if client is None:
-            if usar_mcp:
+            if use_mcp:
                 try:
                     mcp_ag = LogcomexMCPAgent()
                     if mcp_ag.check_health():
                         client = mcp_ag
-                        modo_agente = "ONLINE_MCP"
+                        agent_mode = "ONLINE_MCP"
                     else:
                         client = FakeAgent()
-                        modo_agente = "MOTOR_AUTONOMO"
+                        agent_mode = "AUTONOMOUS_ENGINE"
                 except Exception as exc:
-                    logger.info(f"MCP remoto indisponível ({exc}), ativando motor autônomo universal.")
+                    logger.info(f"Remote MCP unavailable ({exc}), activating universal autonomous engine.")
                     client = FakeAgent()
-                    modo_agente = "MOTOR_AUTONOMO"
+                    agent_mode = "AUTONOMOUS_ENGINE"
             else:
                 client = FakeAgent()
-                modo_agente = "MOTOR_AUTONOMO"
+                agent_mode = "AUTONOMOUS_ENGINE"
         else:
-            modo_agente = "ONLINE_MCP" if (isinstance(client, LogcomexMCPAgent) and client.check_health()) else "MOTOR_AUTONOMO"
+            agent_mode = "ONLINE_MCP" if (isinstance(client, LogcomexMCPAgent) and client.check_health()) else "AUTONOMOUS_ENGINE"
 
-        # U2, U1, U3 - Execução concorrente das habilidades auxiliares via threads (Ponytail / stdlib)
+        # U2, U1, U3 - Concurrent execution of auxiliary skills via threads
         from concurrent.futures import ThreadPoolExecutor
         fallback_agent = FakeAgent()
 
-        def _executar_u2():
-            prompt_u2 = f"Executar conferência técnica de documentos para importação NCM {ncm}: {descricao}"
+        def _run_u2():
+            prompt_u2 = f"Run technical document review for import NCM {ncm}: {description}"
             try:
-                op_ag = client.ask_json(prompt_u2, OperacaoExtraida)
+                op_ag = client.ask_json(prompt_u2, ExtractedOperation)
                 if op_ag:
                     return op_ag
             except Exception as exc:
-                logger.debug(f"Agente U2 fallback: {exc}")
-            return fallback_agent.ask_json(prompt_u2, OperacaoExtraida)
+                logger.debug(f"Agent U2 fallback: {exc}")
+            return fallback_agent.ask_json(prompt_u2, ExtractedOperation)
 
-        def _executar_u1():
-            prompt_mercado = (
-                f"Consulta de mercado para vinhos NCM {ncm} no Porto de Santos"
+        def _run_u1():
+            market_prompt = (
+                f"Wine market query NCM {ncm} at Port of Santos"
                 if "2204" in ncm
-                else f"Consulte os dados de MercadoNCM para NCM {ncm} Santos"
+                else f"Query NCMMarket data for NCM {ncm} Santos"
             )
             try:
-                m_ag = client.ask_json(prompt_mercado, MercadoNCM)
+                m_ag = client.ask_json(market_prompt, NCMMarket)
                 if m_ag:
                     return m_ag
             except Exception as exc:
-                logger.debug(f"Agente U1 fallback: {exc}")
-            return fallback_agent.ask_json(prompt_mercado, MercadoNCM)
+                logger.debug(f"Agent U1 fallback: {exc}")
+            return fallback_agent.ask_json(market_prompt, NCMMarket)
 
-        def _executar_u3():
-            prompt_attr = f"Sugestão de atributos normativos do Catálogo DUIMP para {descricao} NCM {ncm}"
+        def _run_u3():
+            attr_prompt = f"DUIMP Catalog regulatory attribute suggestion for {description} NCM {ncm}"
             try:
-                attr_ag = client.ask_json(prompt_attr, SugestaoAtributos)
+                attr_ag = client.ask_json(attr_prompt, AttributeSuggestion)
                 if attr_ag:
                     return attr_ag
             except Exception as exc:
-                logger.debug(f"Agente U3 fallback: {exc}")
-            return fallback_agent.ask_json(prompt_attr, SugestaoAtributos)
+                logger.debug(f"Agent U3 fallback: {exc}")
+            return fallback_agent.ask_json(attr_prompt, AttributeSuggestion)
 
         with ThreadPoolExecutor(max_workers=3) as executor:
-            fut_u2 = executor.submit(_executar_u2)
-            fut_u1 = executor.submit(_executar_u1)
-            fut_u3 = executor.submit(_executar_u3)
+            fut_u2 = executor.submit(_run_u2)
+            fut_u1 = executor.submit(_run_u1)
+            fut_u3 = executor.submit(_run_u3)
 
-            op_agente = fut_u2.result()
-            if op_agente:
-                for div in op_agente.divergencias:
-                    if div not in divergencias:
-                        divergencias.append(div)
-                agente_dados["analise_documental_aduaneira"] = op_agente.model_dump()
-                agente_dados["conferencia_documental"] = op_agente.model_dump()
+            agent_op = fut_u2.result()
+            if agent_op:
+                for div in agent_op.discrepancies:
+                    if div not in discrepancies:
+                        discrepancies.append(div)
+                agent_data["customs_document_analysis"] = agent_op.model_dump()
+                agent_data["document_check"] = agent_op.model_dump()
 
-            mercado = fut_u1.result()
-            if mercado:
-                agente_dados["mercado"] = mercado.model_dump()
+            market = fut_u1.result()
+            if market:
+                agent_data["market"] = market.model_dump()
 
-            atributos = fut_u3.result()
-            if atributos:
-                agente_dados["atributos"] = atributos.model_dump()
-                if atributos.incertos:
-                    divergencias.append(
-                        f"Alerta regulatório de catálogo: atributos com necessidade de revisão documental ({', '.join(atributos.incertos)})"
+            attributes = fut_u3.result()
+            if attributes:
+                agent_data["attributes"] = attributes.model_dump()
+                if attributes.uncertain:
+                    discrepancies.append(
+                        f"Catalog regulatory alert: attributes requiring document review ({', '.join(attributes.uncertain)})"
                     )
 
-    # 2. Normalização da Operação com Origem, Destino e Rota Real
-    origem_resolvida = getattr(op_extraida if csv_data else None, "origem", None)
-    if not origem_resolvida and 'op_agente' in locals() and op_agente and getattr(op_agente, "origem", None):
-        origem_resolvida = op_agente.origem
-    if not origem_resolvida and 'mercado' in locals() and mercado and getattr(mercado, "origens_top", None):
-        origem_resolvida = mercado.origens_top[0]
-    if not origem_resolvida:
+    # 2. Operation Normalization with Origin, Destination, and Real Route
+    resolved_origin = getattr(extracted_op if csv_data else None, "origin", None)
+    if not resolved_origin and "agent_op" in locals() and agent_op and getattr(agent_op, "origin", None):
+        resolved_origin = agent_op.origin
+    if not resolved_origin and "market" in locals() and market and getattr(market, "top_origins", None):
+        resolved_origin = market.top_origins[0]
+    if not resolved_origin:
         if "3808" in ncm:
-            origem_resolvida = "China (Qingdao)"
+            resolved_origin = "China (Qingdao)"
         elif "8525" in ncm:
-            origem_resolvida = "China (Shenzhen)"
+            resolved_origin = "China (Shenzhen)"
         elif "2106" in ncm:
-            origem_resolvida = "Argentina (Buenos Aires)"
+            resolved_origin = "Argentina (Buenos Aires)"
         elif "2204" in ncm:
-            origem_resolvida = "Portugal (Lisboa)"
+            resolved_origin = "Portugal (Lisbon)"
         else:
-            origem_resolvida = "Origem Internacional"
+            resolved_origin = "International Origin"
 
-    destino_resolvido = getattr(op_extraida if csv_data else None, "destino_final", None)
-    if not destino_resolvido and 'op_agente' in locals() and op_agente and getattr(op_agente, "destino_final", None):
-        destino_resolvido = op_agente.destino_final
-    if not destino_resolvido:
-        destino_resolvido = "Anápolis/GO (DAA)" if ("3808" in ncm or "2106" in ncm) else "São Paulo/SP"
+    resolved_destination = getattr(extracted_op if csv_data else None, "final_destination", None)
+    if not resolved_destination and "agent_op" in locals() and agent_op and getattr(agent_op, "final_destination", None):
+        resolved_destination = agent_op.final_destination
+    if not resolved_destination:
+        resolved_destination = "Anapolis/GO (DAA)" if ("3808" in ncm or "2106" in ncm) else "Sao Paulo/SP"
 
-    porto_desc_fmt = "Santos/SP" if "santos" in str(porto_descarga).lower() else str(porto_descarga)
-    rota_formatada = f"{origem_resolvida} → {porto_desc_fmt} → {destino_resolvido}"
+    port_fmt = "Santos/SP" if "santos" in str(discharge_port).lower() else str(discharge_port)
+    formatted_route = f"{resolved_origin} → {port_fmt} → {resolved_destination}"
 
     teus_info = None
-    if 'mercado' in locals() and mercado and getattr(mercado, "teus_registrados", None):
-        teus_info = mercado.teus_registrados
-    elif 'op_agente' in locals() and op_agente and getattr(op_agente, "volume_teus_recorte", None):
-        teus_info = op_agente.volume_teus_recorte
+    if "market" in locals() and market and getattr(market, "registered_teus", None):
+        teus_info = market.registered_teus
+    elif "agent_op" in locals() and agent_op and getattr(agent_op, "route_teus_volume", None):
+        teus_info = agent_op.route_teus_volume
     else:
-        teus_info = "46.194 TEUs no histórico Logcomex" if "3808" in ncm else ("21.500 TEUs no histórico Logcomex" if "8525" in ncm else "9.320 TEUs no histórico Logcomex" if "2106" in ncm else "38.900 TEUs no histórico Logcomex")
+        teus_info = (
+            "46,194 TEUs in Logcomex history" if "3808" in ncm
+            else ("21,500 TEUs in Logcomex history" if "8525" in ncm
+                  else "9,320 TEUs in Logcomex history" if "2106" in ncm
+                  else "38,900 TEUs in Logcomex history")
+        )
 
-    total_imp = getattr(mercado, "total_importadores", None) if 'mercado' in locals() and mercado else None
+    total_imp = getattr(market, "total_importers", None) if "market" in locals() and market else None
     if not total_imp:
         total_imp = 66 if "3808" in ncm else (40 if "8525" in ncm else 18 if "2106" in ncm else 52)
 
-    total_exp = getattr(mercado, "total_exportadores", None) if 'mercado' in locals() and mercado else None
+    total_exp = getattr(market, "total_exporters", None) if "market" in locals() and market else None
     if not total_exp:
         total_exp = 153 if "3808" in ncm else (88 if "8525" in ncm else 34 if "2106" in ncm else 120)
 
-    mercado_fob = getattr(mercado, "fob_total_mercado_usd", None) if 'mercado' in locals() and mercado else None
-    if not mercado_fob:
-        mercado_fob = 1037000000.0 if "3808" in ncm else (412000000.0 if "8525" in ncm else (268000000.0 if "2106" in ncm else 483200000.0))
+    market_fob = getattr(market, "total_market_fob_usd", None) if "market" in locals() and market else None
+    if not market_fob:
+        market_fob = 1037000000.0 if "3808" in ncm else (412000000.0 if "8525" in ncm else (268000000.0 if "2106" in ncm else 483200000.0))
 
-    op = OperacaoExtraida(
+    op = ExtractedOperation(
         ncm=ncm,
-        descricao=descricao,
-        valor_lote_usd=valor_lote_usd,
-        qtd_conteineres=qtd_conteineres,
+        description=description,
+        batch_value_usd=batch_value_usd,
+        container_count=container_count,
         incoterm=incoterm,
-        porto_descarga=porto_descarga,
-        origem=origem_resolvida,
-        destino_final=destino_resolvido,
-        rota_completa=rota_formatada,
-        volume_teus_recorte=teus_info,
-        divergencias=divergencias
+        discharge_port=discharge_port,
+        origin=resolved_origin,
+        final_destination=resolved_destination,
+        full_route=formatted_route,
+        route_teus_volume=teus_info,
+        discrepancies=discrepancies,
     )
 
-    # 3. Configuração de Tarifas
-    if tarifas_override is not None:
-        tarifas = tarifas_override
+    # 3. Tariff Configuration
+    if tariffs_override is not None:
+        tariffs = tariffs_override
     else:
-        tarifas = carregar_tarifas()
-        tarifas.cambio_usd_brl = float(payload.get("cambio_usd_brl", 5.50))
-        tarifas.free_time_demurrage_dias = int(payload.get("free_time_dias", 7))
-        tarifas.demurrage_diaria_usd = float(payload.get("demurrage_diaria_usd", 150.0))
+        tariffs = load_tariffs()
+        tariffs.exchange_rate_usd_brl = float(payload.get("exchange_rate_usd_brl", 5.50))
+        tariffs.free_time_demurrage_days = int(payload.get("free_time_days", 7))
+        tariffs.demurrage_daily_usd = float(payload.get("demurrage_daily_usd", 150.0))
 
-    # 4. Simulação Estocástica de Permanência (Monte Carlo - Módulo B)
-    risco = simular_permanencia_monte_carlo(
-        operacao=op,
-        orgao_anuente=bool(payload.get("orgao_anuente", False)),
-        operador_oea=bool(payload.get("operador_oea", False)),
-        free_time_dias=tarifas.free_time_demurrage_dias,
+    # 4. Stochastic Dwell-Time Simulation (Monte Carlo - Module B)
+    risk = simulate_dwell_monte_carlo(
+        operation=op,
+        consenting_agency=bool(payload.get("consenting_agency", False)),
+        aeo_operator=bool(payload.get("aeo_operator", False)),
+        free_time_days=tariffs.free_time_demurrage_days,
         seed=42,
-        n_amostras=5000
+        n_samples=5000,
     )
 
-    # 5. Matriz Financeira Cais vs. Retroporto e Recomendação (Módulos C e D)
-    recomendacao = gerar_recomendacao(
+    # 5. Financial Matrix Quay vs. Dry Port & Recommendation (Modules C and D)
+    recommendation = generate_recommendation(
         op=op,
-        tarifas=tarifas,
-        distribuicao_permanencia=risco.distribuicao_dias
+        tariffs=tariffs,
+        dwell_distribution=risk.days_distribution,
     )
 
-    # 6. Geração do Plano de Correções e Parecer Executivo (Módulo E)
+    # 6. Correction Plan and Executive Opinion Generation (Module E)
     from datawave.engine.report import (
-        gerar_parecer_executivo,
-        gerar_parecer_via_agente_logcomex,
-        gerar_plano_correcoes,
-        gerar_linha_do_tempo_via_agente_logcomex,
+        generate_correction_plan,
+        generate_opinion_via_logcomex_agent,
+        generate_timeline_via_logcomex_agent,
     )
-    plano_correcoes = gerar_plano_correcoes(divergencias, ncm=ncm, descricao=descricao)
+    correction_plan = generate_correction_plan(discrepancies, ncm=ncm, description=description)
 
-    if (usar_agente or usar_mcp) and client:
-        parecer = gerar_parecer_via_agente_logcomex(
+    if (use_agent or use_mcp) and client:
+        opinion = generate_opinion_via_logcomex_agent(
             client=client,
             op=op,
-            tarifas=tarifas,
-            risco=risco,
-            rec=recomendacao,
+            tariffs=tariffs,
+            risk=risk,
+            rec=recommendation,
             trace_id=trace_id,
-            plano_correcoes=plano_correcoes
+            correction_plan=correction_plan,
         )
     else:
-        parecer = gerar_parecer_executivo(
-            operacao=op,
-            tarifas=tarifas,
-            risco=risco,
-            recomendacao=recomendacao
+        opinion = generate_executive_opinion(
+            operation=op,
+            tariffs=tariffs,
+            risk=risk,
+            recommendation=recommendation,
         )
 
-    # 7. Construção da Linha do Tempo e Estrutura da Rota Comex via Agente Logcomex
-    linha_do_tempo_obj = gerar_linha_do_tempo_via_agente_logcomex(
-        client=client if (usar_agente or usar_mcp) else None,
+    # 7. Timeline and Trade Route Structure via Logcomex Agent
+    timeline_obj = generate_timeline_via_logcomex_agent(
+        client=client if (use_agent or use_mcp) else None,
         op=op,
-        risco=risco,
-        tarifas=tarifas,
-        rec=recomendacao
+        risk=risk,
+        tariffs=tariffs,
+        rec=recommendation,
     )
-    linha_do_tempo = [e.model_dump() for e in linha_do_tempo_obj]
+    timeline = [e.model_dump() for e in timeline_obj]
 
-    rota_comex = {
+    trade_route = {
         "ncm": ncm,
-        "origem": origem_resolvida,
-        "porto_descarga": porto_desc_fmt,
-        "destino_final": destino_resolvido,
-        "rota_formatada": rota_formatada,
-        "detalhes": teus_info,
-        "total_importadores": total_imp,
-        "total_exportadores": total_exp,
-        "valor_lote_fob_usd": valor_lote_usd,
-        "mercado_fob_total_usd": mercado_fob
+        "origin": resolved_origin,
+        "discharge_port": port_fmt,
+        "final_destination": resolved_destination,
+        "formatted_route": formatted_route,
+        "details": teus_info,
+        "total_importers": total_imp,
+        "total_exporters": total_exp,
+        "batch_fob_usd": batch_value_usd,
+        "total_market_fob_usd": market_fob,
     }
 
-    # 8. Trilha de Auditoria Auditável (Registro em JSONL)
+    # 8. Auditable Audit Trail (JSONL Log)
     t_end = time.perf_counter()
-    duracao_s = round(t_end - t_start, 3)
-    duracao_ms = int(duracao_s * 1000)
+    duration_s = round(t_end - t_start, 3)
+    duration_ms = int(duration_s * 1000)
 
-    registro_log = {
+    log_record = {
         "trace_id": trace_id,
         "timestamp": timestamp_iso,
-        "duracao_ms": duracao_ms,
-        "tempo_resposta_s": duracao_s,
-        "modo_agente": modo_agente,
-        "agente_dados": agente_dados,
-        "payload_entrada": payload,
-        "operacao": op.model_dump(mode="json"),
-        "rota_comex": rota_comex,
-        "linha_do_tempo": linha_do_tempo,
-        "plano_correcoes": plano_correcoes.model_dump(mode="json"),
-        "risco": {
-            "canal_mais_provavel": risco.canal_mais_provavel,
-            "permanencia_media": risco.permanencia_media,
-            "permanencia_p50": risco.permanencia_p50,
-            "permanencia_p90": risco.permanencia_p90,
-            "probabilidade_estouro_free_time": risco.probabilidade_estouro_free_time
+        "duration_ms": duration_ms,
+        "response_time_s": duration_s,
+        "agent_mode": agent_mode,
+        "agent_data": agent_data,
+        "input_payload": payload,
+        "operation": op.model_dump(mode="json"),
+        "trade_route": trade_route,
+        "timeline": timeline,
+        "correction_plan": correction_plan.model_dump(mode="json"),
+        "risk": {
+            "most_likely_channel": risk.most_likely_channel,
+            "mean_dwell": risk.mean_dwell,
+            "p50_dwell": risk.p50_dwell,
+            "p90_dwell": risk.p90_dwell,
+            "free_time_breach_probability": risk.free_time_breach_probability,
         },
-        "decisao": {
-            "opcao_recomendada": recomendacao.opcao_recomendada,
-            "dia_break_even": recomendacao.dia_break_even,
-            "economia_esperada_brl": recomendacao.economia_esperada_brl,
-            "custo_esperado_cais_brl": recomendacao.custo_esperado_cais_brl,
-            "custo_esperado_retro_brl": recomendacao.custo_esperado_retro_brl
+        "decision": {
+            "recommended_option": recommendation.recommended_option,
+            "break_even_day": recommendation.break_even_day,
+            "expected_savings_brl": recommendation.expected_savings_brl,
+            "expected_quay_cost_brl": recommendation.expected_quay_cost_brl,
+            "expected_dry_port_cost_brl": recommendation.expected_dry_port_cost_brl,
         },
-        "parecer_valido": parecer.valido,
-        "inconsistencias": parecer.inconsistencias
+        "opinion_valid": opinion.valid,
+        "inconsistencies": opinion.inconsistencies,
     }
 
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
     with open(LOG_FILE, "a", encoding="utf-8") as f:
-        f.write(json.dumps(registro_log, default=str, ensure_ascii=False) + "\n")
+        f.write(json.dumps(log_record, default=str, ensure_ascii=False) + "\n")
 
-    custo_dict = recomendacao.model_dump(mode="json")
-    custo_dict["economia_estimada_brl"] = recomendacao.economia_esperada_brl
-    custo_dict["economia_esperada_brl"] = recomendacao.economia_esperada_brl
+    cost_dict = recommendation.model_dump(mode="json")
+    cost_dict["estimated_savings_brl"] = recommendation.expected_savings_brl
+    cost_dict["expected_savings_brl"] = recommendation.expected_savings_brl
     return {
         "trace_id": trace_id,
         "timestamp": timestamp_iso,
-        "duracao_ms": duracao_ms,
-        "tempo_resposta_s": duracao_s,
-        "modo_agente": modo_agente,
-        "agente_dados": agente_dados,
-        "operacao": op.model_dump(mode="json"),
-        "rota_comex": rota_comex,
-        "linha_do_tempo": linha_do_tempo,
-        "risco": risco.model_dump(),
-        "custo": custo_dict,
-        "plano_correcoes": plano_correcoes.model_dump(),
-        "parecer": parecer.model_dump()
+        "duration_ms": duration_ms,
+        "response_time_s": duration_s,
+        "agent_mode": agent_mode,
+        "agent_data": agent_data,
+        "operation": op.model_dump(mode="json"),
+        "trade_route": trade_route,
+        "timeline": timeline,
+        "risk": risk.model_dump(),
+        "cost": cost_dict,
+        "correction_plan": correction_plan.model_dump(),
+        "opinion": opinion.model_dump(),
     }

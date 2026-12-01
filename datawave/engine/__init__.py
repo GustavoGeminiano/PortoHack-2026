@@ -1,1 +1,1 @@
-"""Pacote do motor determinístico DataWave (Módulos B, C, D e E)."""
+"""DataWave deterministic engine package (Modules B, C, D, and E)."""

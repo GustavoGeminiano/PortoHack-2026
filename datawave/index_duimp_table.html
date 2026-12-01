@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Agente Datawave — Auditoria Cadastral Preventiva DUIMP</title>
+<title>DataWave Agent — Preventive DUIMP Catalog Audit</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -20,20 +20,20 @@
   *{box-sizing:border-box;}
   html,body{height:100%; margin:0; background:var(--bg); color:var(--ink); font-family:'Inter',sans-serif; display:flex;}
   h1,h2,h3,.display{font-family:'Fraunces',Georgia,serif;}
-  
+
   .rail{width:280px; flex-shrink:0; background:var(--bg-sunken); border-right:1px solid var(--line); padding:20px 14px; display:flex; flex-direction:column; gap:16px;}
   .brand{display:flex; align-items:center; gap:10px;}
   .brand .mark{width:36px; height:36px; border-radius:8px; background:var(--navy); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700;}
   .brand-text{font-family:'Fraunces',serif; font-weight:600; font-size:15px; line-height:1.1;}
   .brand-text span{display:block; font-family:'Inter',sans-serif; font-weight:500; font-size:10.5px; color:var(--ink-soft); margin-top:2px;}
-  
+
   .status-pill{display:flex; align-items:center; gap:7px; background:var(--bg-panel); border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:11.5px; color:var(--ink-soft);}
   .dot{width:8px; height:8px; border-radius:50%; background:var(--ok-ink); box-shadow:0 0 0 3px var(--ok-bg);}
-  
+
   .scenario-picker{display:flex; flex-direction:column; gap:6px; border:1px solid var(--line); border-radius:10px; padding:10px; background:var(--bg-panel);}
   .scenario-picker label{font-size:11px; font-weight:700; color:var(--accent); text-transform:uppercase; letter-spacing:.03em;}
   .scenario-picker select{font-size:12px; padding:7px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font-weight:600; cursor:pointer;}
-  
+
   nav{display:flex; flex-direction:column; gap:5px;}
   .nav-label{font-size:11px; color:var(--ink-soft); padding:0 8px; margin-bottom:2px;}
   .nav-btn{all:unset; cursor:pointer; display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:10px; font-size:13px; color:var(--ink-soft);}
@@ -42,7 +42,7 @@
   .nav-btn .num{font-family:'Fraunces',serif; font-weight:600; font-size:13px; color:var(--accent); width:18px;}
   .nav-btn strong{display:block; font-weight:600;}
   .nav-btn small{display:block; color:var(--ink-soft); font-size:11px; margin-top:2px;}
-  
+
   .rail-foot{margin-top:auto; font-size:11px; color:var(--ink-soft); padding:0 6px;}
 
   main{flex:1; min-width:0; overflow-y:auto;}
@@ -50,7 +50,7 @@
   .topbar h1{font-size:19px; margin:0; font-weight:500;}
   .topbar .sub{font-size:12.5px; color:var(--ink-soft); margin-top:2px;}
   .screen-tag{font-size:11.5px; color:var(--ink-soft); border:1px solid var(--line); padding:5px 10px; border-radius:999px; background:var(--bg-panel);}
-  
+
   .stage{padding:26px 28px 60px; max-width:960px; margin:0 auto;}
   .screen{display:none; animation:rise .3s ease;}
   .screen.active{display:block;}
@@ -59,21 +59,21 @@
   .panel{background:var(--bg-panel); border:1px solid var(--line); border-radius:var(--radius); padding:20px 22px; margin-bottom:16px;}
   .panel h2{font-size:15px; font-weight:600; margin:0 0 14px;}
   .panel h2 .eyebrow{display:block; font-family:'Inter',sans-serif; font-weight:700; font-size:11px; color:var(--accent); margin-bottom:3px; text-transform:uppercase; letter-spacing:.04em;}
-  
+
   .kv-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px 20px;}
   .kv{border-left:2px solid var(--line); padding-left:12px;}
   .kv .k{font-size:11.5px; color:var(--ink-soft); margin-bottom:3px;}
   .kv .v{font-size:14.5px; font-weight:600;}
   .kv .v small{font-weight:400; color:var(--ink-soft); font-size:12px; display:block; margin-top:2px;}
 
-  /* TABELA DE AUDITORIA DE ATRIBUTOS */
+  /* ATTRIBUTE AUDIT TABLE */
   .audit-table{width:100%; border-collapse:collapse; margin-top:8px; font-size:13px;}
   .audit-table th{text-align:left; padding:8px 10px; font-size:11px; font-weight:700; color:var(--ink-soft); text-transform:uppercase; border-bottom:1px solid var(--line); background:var(--bg-sunken);}
   .audit-table td{padding:10px; border-bottom:1px solid var(--line); vertical-align:middle;}
   .audit-table tr:last-child td{border-bottom:none;}
   .audit-code{font-family:monospace; font-weight:700; background:var(--bg-sunken); padding:2px 6px; border-radius:4px; font-size:12px;}
-  
-  /* REGUAS DE COMPOSIÇÃO DE RISCO (XAI) */
+
+  /* RISK COMPOSITION BARS (XAI) */
   .risk-bar-wrap{display:flex; flex-direction:column; gap:8px; margin-top:12px;}
   .risk-bar-item{display:flex; flex-direction:column; gap:3px;}
   .risk-bar-labels{display:flex; justify-content:space-between; font-size:12px;}
@@ -95,7 +95,7 @@
   .badge.missing{background:var(--crit-bg); color:var(--crit-ink); border-color:var(--crit-line);}
   .badge.warn{background:var(--warn-bg); color:var(--warn-ink); border-color:var(--warn-line);}
 
-  /* TELA 2: COMPARAÇÃO */
+  /* SCREEN 2: COMPARISON */
   .compare{display:grid; grid-template-columns:1fr 1fr; gap:16px;}
   .scenario{border-radius:var(--radius); padding:20px; border:1px solid var(--line); background:var(--bg-panel); display:flex; flex-direction:column; gap:14px;}
   .scenario.risk-crit{border-color:var(--crit-line);}
@@ -117,13 +117,13 @@
   .savings-strip{display:flex; align-items:center; justify-content:center; gap:8px; margin:20px 0; font-size:14px; color:var(--ink-soft); background:var(--bg-panel); padding:10px; border-radius:10px; border:1px solid var(--line);}
   .savings-strip .amt{font-family:'Fraunces',serif; font-weight:700; color:var(--ok-ink); font-size:17px;}
 
-  /* TELA 3: DECISÃO */
+  /* SCREEN 3: DECISION */
   .decision-card{border-radius:18px; padding:2px; background:linear-gradient(155deg, var(--accent), var(--accent-2));}
   .decision-inner{border-radius:16px; background:var(--bg-panel); padding:28px 30px;}
   .decision-inner .eyebrow{font-size:11.5px; font-weight:700; color:var(--accent); margin-bottom:8px; text-transform:uppercase;}
   .decision-inner h2{font-size:22px; margin:0 0 14px; font-weight:600;}
   .decision-inner p{font-size:14.5px; line-height:1.65; margin:0 0 20px;}
-  
+
   .impact-row{display:flex; gap:22px; flex-wrap:wrap; margin-bottom:22px;}
   .impact .num{font-family:'Fraunces',serif; font-size:26px; font-weight:700; color:var(--ok-ink);}
   .impact .lbl{font-size:12px; color:var(--ink-soft); margin-top:2px;}
@@ -140,157 +140,157 @@
 <aside class="rail">
   <div class="brand">
     <div class="mark">DW</div>
-    <div class="brand-text">Datawave<span>Auditoria Cadastral Preventiva</span></div>
+    <div class="brand-text">DataWave<span>Preventive Catalog Audit</span></div>
   </div>
 
   <div class="status-pill">
-    <span class="dot"></span><span id="apiStatus">Auditoria DUIMP Conectada</span>
+    <span class="dot"></span><span id="apiStatus">DUIMP Audit Connected</span>
   </div>
 
   <div class="scenario-picker">
-    <label for="cenarioSelect">Alternar Operação:</label>
-    <select id="cenarioSelect" onchange="mudarCenario(this.value)">
-      <option value="0">1: Defensivos (Anápolis/GO)</option>
-      <option value="1">2: Autopeças (Sorocaba/SP)</option>
-      <option value="2">3: Reefer Farma (Paulínia/SP)</option>
-      <option value="3">4: Polímeros (Piracicaba/SP)</option>
-      <option value="4" selected>5: Vinhos Finos DOC Tejo (Portugal)</option>
+    <label for="scenarioSelect">Switch Operation:</label>
+    <select id="scenarioSelect" onchange="changeScenario(this.value)">
+      <option value="0">1: Pesticides (Anapolis/GO)</option>
+      <option value="1">2: Auto Parts (Sorocaba/SP)</option>
+      <option value="2">3: Pharma Reefer (Paulinia/SP)</option>
+      <option value="3">4: Polymers (Piracicaba/SP)</option>
+      <option value="4" selected>5: Fine Wines DOC Tejo (Portugal)</option>
     </select>
   </div>
 
   <nav>
-    <div class="nav-label">Etapas da Auditoria</div>
+    <div class="nav-label">Audit Stages</div>
     <button class="nav-btn active" data-screen="1" onclick="showScreen(1)">
-      <span class="num">01</span><span><strong>Auditoria & Atributos</strong><small>Portal Único & LPCO</small></span>
+      <span class="num">01</span><span><strong>Audit & Attributes</strong><small>Single Window & LPCO</small></span>
     </button>
     <button class="nav-btn" data-screen="2" onclick="showScreen(2)">
-      <span class="num">02</span><span><strong>Matriz de Custos</strong><small>Cais vs. Retroporto</small></span>
+      <span class="num">02</span><span><strong>Cost Matrix</strong><small>Quay vs. Dry Port</small></span>
     </button>
     <button class="nav-btn" data-screen="3" onclick="showScreen(3)">
-      <span class="num">03</span><span><strong>Decisão Prescritiva</strong><small>Instrução de Trânsito</small></span>
+      <span class="num">03</span><span><strong>Prescriptive Decision</strong><small>Transit Instruction</small></span>
     </button>
   </nav>
 
-  <div class="rail-foot" id="railFoot">NCM 2204.21.00 · São Paulo/SP</div>
+  <div class="rail-foot" id="railFoot">NCM 2204.21.00 · Sao Paulo/SP</div>
 </aside>
 
 <main>
   <div class="topbar">
     <div>
-      <h1 id="topTitle">Auditoria Cadastral & Atributos DUIMP</h1>
-      <div class="sub" id="topSub">Varredura preditiva de catálogo, órgãos anuentes (LPCO) e perfil de risco</div>
+      <h1 id="topTitle">Catalog Audit & DUIMP Attributes</h1>
+      <div class="sub" id="topSub">Predictive catalog scan, consenting agencies (LPCO), and risk profile</div>
     </div>
-    <div class="screen-tag" id="topTag">Tela 1 de 3</div>
+    <div class="screen-tag" id="topTag">Screen 1 of 3</div>
   </div>
 
   <div class="stage">
-    <!-- TELA 1: AUDITORIA COMPLETA -->
+    <!-- SCREEN 1: FULL AUDIT -->
     <section class="screen active" id="screen-1">
-      
-      <!-- 1. PAINEL ADUANEIRO GERAL -->
+
+      <!-- 1. GENERAL CUSTOMS PANEL -->
       <div class="panel">
-        <h2><span class="eyebrow">Declaração Única de Importação (DUIMP)</span>Dados da Operação Aduaneira</h2>
+        <h2><span class="eyebrow">Single Import Declaration (DUIMP)</span>Customs Operation Data</h2>
         <div class="kv-grid">
-          <div class="kv"><div class="k">Número DUIMP / Lote</div><div class="v" id="f_duimp">-</div></div>
-          <div class="kv"><div class="k">NCM & Classificação Fiscal</div><div class="v" id="f_ncm">-</div></div>
-          <div class="kv"><div class="k">Valor FOB do Lote</div><div class="v" id="f_fob">-</div></div>
-          <div class="kv"><div class="k">Rota Declarada</div><div class="v" id="f_rota">- <small id="f_rota_det"></small></div></div>
+          <div class="kv"><div class="k">DUIMP Number / Batch</div><div class="v" id="f_duimp">-</div></div>
+          <div class="kv"><div class="k">NCM & Tariff Classification</div><div class="v" id="f_ncm">-</div></div>
+          <div class="kv"><div class="k">Batch FOB Value</div><div class="v" id="f_fob">-</div></div>
+          <div class="kv"><div class="k">Declared Route</div><div class="v" id="f_route">- <small id="f_route_det"></small></div></div>
         </div>
       </div>
 
-      <!-- 2. AUDITORIA ITEM A ITEM DE ATRIBUTOS SISCOMEX -->
+      <!-- 2. ITEM-BY-ITEM SISCOMEX ATTRIBUTE AUDIT -->
       <div class="panel">
-        <h2><span class="eyebrow">Auditoria do Catálogo de Produtos</span>Varredura de Atributos Obrigatórios da NCM</h2>
+        <h2><span class="eyebrow">Product Catalog Audit</span>Mandatory NCM Attribute Scan</h2>
         <table class="audit-table">
           <thead>
             <tr>
-              <th style="width: 140px;">Atributo Siscomex</th>
-              <th>Campo Regulatório</th>
-              <th>Valor Declarado</th>
-              <th style="width: 130px;">Status da Validação</th>
+              <th style="width: 140px;">Siscomex Attribute</th>
+              <th>Regulatory Field</th>
+              <th>Declared Value</th>
+              <th style="width: 130px;">Validation Status</th>
             </tr>
           </thead>
-          <tbody id="f_atributos_corpo">
-            <!-- Renderizado dinamicamente -->
+          <tbody id="f_attributes_body">
+            <!-- Dynamically rendered -->
           </tbody>
         </table>
       </div>
 
-      <!-- 3. MÓDULO LPCO & PERFIL DO OPERADOR -->
+      <!-- 3. LPCO MODULE & OPERATOR PROFILE -->
       <div class="panel">
-        <h2><span class="eyebrow">Conformidade & Órgãos Anuentes</span>Módulo LPCO & Perfil OEA</h2>
+        <h2><span class="eyebrow">Compliance & Consenting Agencies</span>LPCO Module & AEO Profile</h2>
         <div class="kv-grid">
-          <div class="kv"><div class="k">Importador</div><div class="v" id="f_importador">-</div></div>
-          <div class="kv"><div class="k">Certificação OEA / Conformidade</div><div class="v" id="f_oea_score">-</div></div>
-          <div class="kv"><div class="k">Módulo LPCO Requerido</div><div class="v" id="f_lpco_mod">-</div></div>
-          <div class="kv"><div class="k">Status da Licença / Exigência</div><div class="v"><span id="f_lpco_status" class="badge">-</span></div></div>
+          <div class="kv"><div class="k">Importer</div><div class="v" id="f_importer">-</div></div>
+          <div class="kv"><div class="k">AEO Certification / Compliance</div><div class="v" id="f_aeo_score">-</div></div>
+          <div class="kv"><div class="k">Required LPCO Module</div><div class="v" id="f_lpco_mod">-</div></div>
+          <div class="kv"><div class="k">License / Requirement Status</div><div class="v"><span id="f_lpco_status" class="badge">-</span></div></div>
         </div>
       </div>
 
-      <!-- 4. ALERTA PREDITIVO E COMPOSIÇÃO DO SCORE (XAI) -->
+      <!-- 4. PREDICTIVE ALERT AND SCORE COMPOSITION (XAI) -->
       <div class="alert" id="f_alert_box">
         <div class="icon" id="f_alert_icon">⚠️</div>
         <div style="flex:1;">
-          <div class="t" id="f_alert_tipo">Diagnóstico Preditivo da IA</div>
-          <p id="f_alerta_texto">-</p>
-          
-          <!-- Composição explicável do risco -->
+          <div class="t" id="f_alert_type">AI Predictive Diagnosis</div>
+          <p id="f_alert_text">-</p>
+
+          <!-- Explainable risk composition -->
           <div class="risk-bar-wrap" id="f_risk_factors">
-            <!-- Renderizado dinamicamente -->
+            <!-- Dynamically rendered -->
           </div>
         </div>
       </div>
     </section>
 
-    <!-- TELA 2: MATRIZ DE CUSTOS -->
+    <!-- SCREEN 2: COST MATRIX -->
     <section class="screen" id="screen-2">
       <div class="compare">
-        <div class="scenario risk-crit" id="card_cais">
+        <div class="scenario risk-crit" id="card_quay">
           <div class="scenario-head">
-            <div><div class="label">Cenário A</div><h3>Despacho sobre Águas (Cais)</h3></div>
-            <span class="risk-tag crit" id="tag_cais">Zona Primária</span>
+            <div><div class="label">Scenario A</div><h3>Over-Water Clearance (Quay)</h3></div>
+            <span class="risk-tag crit" id="tag_quay">Primary Zone</span>
           </div>
           <div>
-            <div class="line-item"><span class="l">Dwell Time previsto no cais</span><span class="r" id="f_cais_tempo">-</span></div>
-            <div class="line-item"><span class="l">Sobreestadia (Demurrage Armador)</span><span class="r" id="f_cais_demurrage">-</span></div>
-            <div class="line-item"><span class="l">Armazenagem básica cais</span><span class="r" id="f_cais_armazenagem">-</span></div>
+            <div class="line-item"><span class="l">Projected dwell time at quay</span><span class="r" id="f_quay_time">-</span></div>
+            <div class="line-item"><span class="l">Overstay (Carrier Demurrage)</span><span class="r" id="f_quay_demurrage">-</span></div>
+            <div class="line-item"><span class="l">Basic quay storage</span><span class="r" id="f_quay_storage">-</span></div>
           </div>
-          <div class="total"><span class="l">Custo Total Previsto</span><span class="r" id="f_cais_total">-</span></div>
+          <div class="total"><span class="l">Projected Total Cost</span><span class="r" id="f_quay_total">-</span></div>
         </div>
 
-        <div class="scenario risk-ok" id="card_retro">
+        <div class="scenario risk-ok" id="card_dry_port">
           <div class="scenario-head">
-            <div><div class="label">Cenário C</div><h3>Retroporto (Porto Seco)</h3></div>
-            <span class="risk-tag ok" id="tag_retro">Zona Secundária</span>
+            <div><div class="label">Scenario C</div><h3>Dry Port (Bonded Facility)</h3></div>
+            <span class="risk-tag ok" id="tag_dry_port">Secondary Zone</span>
           </div>
           <div>
-            <div class="line-item"><span class="l">Tempo de desova / devolução</span><span class="r" id="f_retro_tempo">-</span></div>
-            <div class="line-item"><span class="l">Remoção DTC + Pacote 15d</span><span class="r" id="f_retro_transf">-</span></div>
-            <div class="line-item"><span class="l">Demurrage no Retroporto</span><span class="r" id="f_retro_demurrage">-</span></div>
+            <div class="line-item"><span class="l">Stripping / return time</span><span class="r" id="f_dry_port_time">-</span></div>
+            <div class="line-item"><span class="l">DTC Removal + 15d Package</span><span class="r" id="f_dry_port_transfer">-</span></div>
+            <div class="line-item"><span class="l">Demurrage at Dry Port</span><span class="r" id="f_dry_port_demurrage">-</span></div>
           </div>
-          <div class="total"><span class="l">Custo Total Previsto</span><span class="r" id="f_retro_total">-</span></div>
+          <div class="total"><span class="l">Projected Total Cost</span><span class="r" id="f_dry_port_total">-</span></div>
         </div>
       </div>
       <div class="savings-strip">
-        Impacto Financeiro Estimado: <span class="amt" id="f_economia">-</span>
+        Estimated Financial Impact: <span class="amt" id="f_savings">-</span>
       </div>
     </section>
 
-    <!-- TELA 3: DECISÃO PRESCRITIVA -->
+    <!-- SCREEN 3: PRESCRIPTIVE DECISION -->
     <section class="screen" id="screen-3">
       <div class="decision-card">
         <div class="decision-inner">
-          <div class="eyebrow">Recomendação Prescritiva da IA Datawave</div>
-          <h2 id="f_decisao_titulo">-</h2>
-          <p id="f_decisao_texto">-</p>
+          <div class="eyebrow">DataWave AI Prescriptive Recommendation</div>
+          <h2 id="f_decision_title">-</h2>
+          <p id="f_decision_text">-</p>
           <div class="impact-row">
-            <div class="impact"><div class="num" id="f_imp_econ">-</div><div class="lbl">impacto financeiro por contêiner</div></div>
-            <div class="impact"><div class="num" id="f_imp_risco">-</div><div class="lbl">probabilidade de retenção evitada</div></div>
-            <div class="impact"><div class="num" id="f_imp_demurrage">-</div><div class="lbl">dias de demurrage gerados</div></div>
+            <div class="impact"><div class="num" id="f_imp_econ">-</div><div class="lbl">financial impact per container</div></div>
+            <div class="impact"><div class="num" id="f_imp_risk">-</div><div class="lbl">retention probability avoided</div></div>
+            <div class="impact"><div class="num" id="f_imp_demurrage">-</div><div class="lbl">demurrage days incurred</div></div>
           </div>
           <div class="cta-row">
-            <button class="cta" id="f_cta_btn" onclick="alert('Instrução emitida com sucesso no protótipo!')">-</button>
-            <button class="cta-secondary" onclick="showScreen(2)">Revisar matriz comparativa</button>
+            <button class="cta" id="f_cta_btn" onclick="alert('Instruction issued successfully in the prototype!')">-</button>
+            <button class="cta-secondary" onclick="showScreen(2)">Review comparative matrix</button>
           </div>
         </div>
       </div>
@@ -299,268 +299,268 @@
 </main>
 
 <script>
-  const CENARIOS_DATABASE = [
+  const SCENARIOS_DATABASE = [
     {
       "duimp": "26BR000192834-1",
       "ncm": "38089329",
-      "fob_lote": "US$ 128.500,00",
-      "rota": "China → Santos → Anápolis/GO",
-      "detalhe_rota": "46.194 TEUs no histórico",
-      "importador": "AgroQuímica do Brasil Defensivos Ltda",
-      "oea_score": "Não-OEA (Comum) · Score 58/100",
-      "lpco_mod": "MAPA + ANVISA (Agrotóxicos)",
-      "lpco_status": "Pendente · Exigência Documental",
+      "batch_fob": "USD 128,500.00",
+      "route": "China → Santos → Anapolis/GO",
+      "route_detail": "46,194 TEUs in history",
+      "importer": "AgroQuimica do Brasil Defensivos Ltda",
+      "aeo_score": "Non-AEO (Standard) · Score 58/100",
+      "lpco_mod": "MAPA + ANVISA (Pesticides)",
+      "lpco_status": "Pending · Document Requirement",
       "lpco_status_class": "badge missing",
-      "alert_tipo": "Risco Crítico de Retenção (82%)",
+      "alert_type": "Critical Retention Risk (82%)",
       "alert_class": "alert",
       "alert_icon": "⚠️",
-      "alerta_texto": "Inconsistência cadastral crítica: atributo de registro agronômico ausente. Fila conjunta de anuência MAPA e ANVISA estimada em 10 dias de cais, estourando o free time de 5 dias.",
-      "atributos": [
-        { "code": "A01", "nome": "Registro de Aptidão / Eficácia", "valor": "[VAZIO]", "status": "missing", "status_text": "FALHA · Vazio" },
-        { "code": "ATT_001", "nome": "Ingrediente Ativo (Glifosato)", "valor": "Glifosato Técnico 95%", "status": "ok", "status_text": "OK · Válido" },
-        { "code": "ATT_002", "nome": "Fabricante / Planta de Síntese", "valor": "Hubei Sanonda Chemical Ltd", "status": "ok", "status_text": "OK · Válido" },
-        { "code": "ATT_003", "nome": "Classe Toxicológica", "valor": "Categoria 4 (Pouco Tóxico)", "status": "ok", "status_text": "OK · Válido" }
+      "alert_text": "Critical catalog inconsistency: agronomic registration attribute missing. Joint MAPA and ANVISA consent queue estimated at 10 quay days, exceeding the 5-day free time.",
+      "attributes": [
+        { "code": "A01", "name": "Fitness / Efficacy Registration", "value": "[EMPTY]", "status": "missing", "status_text": "FAIL · Empty" },
+        { "code": "ATT_001", "name": "Active Ingredient (Glyphosate)", "value": "Technical Glyphosate 95%", "status": "ok", "status_text": "OK · Valid" },
+        { "code": "ATT_002", "name": "Manufacturer / Synthesis Plant", "value": "Hubei Sanonda Chemical Ltd", "status": "ok", "status_text": "OK · Valid" },
+        { "code": "ATT_003", "name": "Toxicological Class", "value": "Category 4 (Low Toxicity)", "status": "ok", "status_text": "OK · Valid" }
       ],
-      "fatores_risco": [
-        { "desc": "Exigência de Licença de Importação LPCO (MAPA + ANVISA)", "pct": 40, "class": "crit" },
-        { "desc": "Atributo Crítico A01 ausente no catálogo do Portal Único", "pct": 25, "class": "crit" },
-        { "desc": "Importador Não-OEA com histórico em canal Amarelo", "pct": 17, "class": "warn" }
+      "risk_factors": [
+        { "desc": "LPCO Import License Requirement (MAPA + ANVISA)", "pct": 40, "class": "crit" },
+        { "desc": "Critical Attribute A01 missing in Single Window catalog", "pct": 25, "class": "crit" },
+        { "desc": "Non-AEO Importer with Yellow Channel history", "pct": 17, "class": "warn" }
       ],
-      "cais_tempo": "10 dias (estouro de 5)",
-      "cais_demurrage": "US$ 750,00 (R$ 4.125,00)",
-      "cais_armazenagem": "R$ 4.500,00",
-      "cais_total": "R$ 8.625,00",
-      "retro_tempo": "2º dia (desova rápida)",
-      "retro_transf": "R$ 2.200,00 (DTC + 15d)",
-      "retro_demurrage": "R$ 0,00",
-      "retro_total": "R$ 2.200,00",
-      "economia": "Economia de R$ 6.425,00 no Retroporto (Cenário C)",
-      "decisao_titulo": "Direcionar para a Zona Secundária — Cenário C",
-      "decisao_texto": "A análise da NCM 38089329 indica alta probabilidade de retenção sanitária. O direcionamento sob DTC estanca o demurrage em dólar do armador MSC.",
-      "impacto_economia": "R$ 6.425",
-      "impacto_risco": "82%",
-      "impacto_demurrage": "0 dias",
-      "cta_principal": "Emitir Instrução DTE/DTC (Porto Seco)"
+      "quay_time": "10 days (5-day overrun)",
+      "quay_demurrage": "USD 750.00 (BRL 4,125.00)",
+      "quay_storage": "BRL 4,500.00",
+      "quay_total": "BRL 8,625.00",
+      "dry_port_time": "Day 2 (fast stripping)",
+      "dry_port_transfer": "BRL 2,200.00 (DTC + 15d)",
+      "dry_port_demurrage": "BRL 0.00",
+      "dry_port_total": "BRL 2,200.00",
+      "savings": "Savings of BRL 6,425.00 at Dry Port (Scenario C)",
+      "decision_title": "Route to Secondary Zone — Scenario C",
+      "decision_text": "Analysis of NCM 38089329 indicates high probability of sanitary retention. Routing under DTC stops MSC USD demurrage.",
+      "impact_savings": "BRL 6,425",
+      "impact_risk": "82%",
+      "impact_demurrage": "0 days",
+      "primary_cta": "Issue DTE/DTC Instruction (Dry Port)"
     },
     {
       "duimp": "26BR000284719-5",
       "ncm": "87084080",
-      "fob_lote": "US$ 85.400,00",
-      "rota": "Alemanha → Santos → Sorocaba/SP",
-      "detalhe_rota": "18.200 kg · 20' Dry",
-      "importador": "AutoPeças Paulínia Indústria e Comércio S/A",
-      "oea_score": "Não-OEA (Recorrente) · Score 72/100",
-      "lpco_mod": "INMETRO + Vigiagro (Madeira)",
-      "lpco_status": "Em Análise Fitossanitária",
+      "batch_fob": "USD 85,400.00",
+      "route": "Germany → Santos → Sorocaba/SP",
+      "route_detail": "18,200 kg · 20' Dry",
+      "importer": "AutoPecas Paulinia Industria e Comercio S/A",
+      "aeo_score": "Non-AEO (Recurring) · Score 72/100",
+      "lpco_mod": "INMETRO + Vigiagro (Wood)",
+      "lpco_status": "Under Phytosanitary Review",
       "lpco_status_class": "badge warn",
-      "alert_tipo": "Risco Alto Fitossanitário (65%)",
+      "alert_type": "High Phytosanitary Risk (65%)",
       "alert_class": "alert warn",
       "alert_icon": "",
-      "alerta_texto": "Suporte de madeira das caixas de câmbio sem declaração de tratamento térmico NIMF-15. Vistoria presencial obrigatória antes do desembaraço.",
-      "atributos": [
-        { "code": "ATT_NIMF15", "nome": "Certificação Fitossanitária Madeira", "valor": "[NÃO DECLARADO]", "status": "missing", "status_text": "FALHA · Pendente" },
-        { "code": "ATT_PARTNUM", "nome": "Código Part Number Fabricante", "valor": "ZF-8HP75-AUTOMATIC", "status": "ok", "status_text": "OK · Válido" },
-        { "code": "ATT_HOMOL", "nome": "Registro de Homologação INMETRO", "valor": "REG-INM-00892/2025", "status": "ok", "status_text": "OK · Válido" }
+      "alert_text": "Wooden packaging of gearboxes lacks ISPM-15 heat-treatment declaration. Mandatory physical inspection before clearance.",
+      "attributes": [
+        { "code": "ATT_ISPM15", "name": "Wood Phytosanitary Certification", "value": "[NOT DECLARED]", "status": "missing", "status_text": "FAIL · Pending" },
+        { "code": "ATT_PARTNUM", "name": "Manufacturer Part Number", "value": "ZF-8HP75-AUTOMATIC", "status": "ok", "status_text": "OK · Valid" },
+        { "code": "ATT_HOMOL", "name": "INMETRO Homologation Record", "value": "REG-INM-00892/2025", "status": "ok", "status_text": "OK · Valid" }
       ],
-      "fatores_risco": [
-        { "desc": "Suspeita de suporte em madeira sem selo NIMF-15 (Vigiagro)", "pct": 35, "class": "warn" },
-        { "desc": "Homologação técnica de componente automotivo (INMETRO)", "pct": 18, "class": "warn" },
-        { "desc": "Free time curto negociado com Hapag-Lloyd (7 dias)", "pct": 12, "class": "ok" }
+      "risk_factors": [
+        { "desc": "Suspected wooden support without ISPM-15 stamp (Vigiagro)", "pct": 35, "class": "warn" },
+        { "desc": "Technical homologation of automotive component (INMETRO)", "pct": 18, "class": "warn" },
+        { "desc": "Short free time negotiated with Hapag-Lloyd (7 days)", "pct": 12, "class": "ok" }
       ],
-      "cais_tempo": "9 dias (estouro de 2)",
-      "cais_demurrage": "US$ 360,00 (R$ 1.980,00)",
-      "cais_armazenagem": "R$ 4.500,00",
-      "cais_total": "R$ 6.480,00",
-      "retro_tempo": "3º dia (devolução vazio)",
-      "retro_transf": "R$ 2.400,00 (Remoção + Pacote)",
-      "retro_demurrage": "R$ 0,00",
-      "retro_total": "R$ 2.400,00",
-      "economia": "Economia de R$ 4.080,00 no Retroporto (Cenário C)",
-      "decisao_titulo": "Remoção Preventiva para Retroporto — Cenário C",
-      "decisao_texto": "A falta do tratamento de madeira causa vistoria presencial no cais. O envio ao retroporto evita diárias acumuladas de demurrage.",
-      "impacto_economia": "R$ 4.080",
-      "impacto_risco": "65%",
-      "impacto_demurrage": "0 dias",
-      "cta_principal": "Emitir Instrução DTE/DTC (Retroporto)"
+      "quay_time": "9 days (2-day overrun)",
+      "quay_demurrage": "USD 360.00 (BRL 1,980.00)",
+      "quay_storage": "BRL 4,500.00",
+      "quay_total": "BRL 6,480.00",
+      "dry_port_time": "Day 3 (empty return)",
+      "dry_port_transfer": "BRL 2,400.00 (Removal + Package)",
+      "dry_port_demurrage": "BRL 0.00",
+      "dry_port_total": "BRL 2,400.00",
+      "savings": "Savings of BRL 4,080.00 at Dry Port (Scenario C)",
+      "decision_title": "Preventive Removal to Dry Port — Scenario C",
+      "decision_text": "Missing wood treatment triggers physical inspection at the quay. Sending to the dry port avoids accumulated daily demurrage.",
+      "impact_savings": "BRL 4,080",
+      "impact_risk": "65%",
+      "impact_demurrage": "0 days",
+      "primary_cta": "Issue DTE/DTC Instruction (Dry Port)"
     },
     {
       "duimp": "26BR000391823-9",
       "ncm": "29331990",
-      "fob_lote": "US$ 420.000,00",
-      "rota": "Índia → Santos → Paulínia/SP",
-      "detalhe_rota": "Cadeia de frio (2°C a 8°C) · 40' Reefer",
-      "importador": "PharmaLife Biotecnologia Brasil Ltda",
-      "oea_score": "Não-OEA (Esporádico) · Score 64/100",
-      "lpco_mod": "ANVISA (Insumos Farmacêuticos Ativos)",
-      "lpco_status": "Pendente de Inspeção Termossensível",
+      "batch_fob": "USD 420,000.00",
+      "route": "India → Santos → Paulinia/SP",
+      "route_detail": "Cold chain (2°C to 8°C) · 40' Reefer",
+      "importer": "PharmaLife Biotecnologia Brasil Ltda",
+      "aeo_score": "Non-AEO (Sporadic) · Score 64/100",
+      "lpco_mod": "ANVISA (Active Pharmaceutical Ingredients)",
+      "lpco_status": "Pending Temperature-Sensitive Inspection",
       "lpco_status_class": "badge missing",
-      "alert_tipo": "Risco Crítico Carga Reefer (78%)",
+      "alert_type": "Critical Reefer Cargo Risk (78%)",
       "alert_class": "alert",
       "alert_icon": "❄️",
-      "alerta_texto": "Carga frigorificada com fila de fiscalização presencial ANVISA de 12 dias. Sobretaxa reefer de US$ 350/dia após o 5º dia gerará explosão de custos na zona primária.",
-      "atributos": [
-        { "code": "ATT_TEMP", "nome": "Faixa de Conservação Térmica", "valor": "+2°C a +8°C (Reefer Monitorado)", "status": "ok", "status_text": "OK · Válido" },
-        { "code": "ATT_DCB", "nome": "Denominação Comum Brasileira (DCB)", "valor": "DCB-04891 (Princípio Ativo)", "status": "ok", "status_text": "OK · Válido" },
-        { "code": "ATT_AFE", "nome": "Autorização de Funcionamento (AFE)", "valor": "AFE-ANVISA-3.08912-1", "status": "warn", "status_text": "AUDIT · Em Verificação" }
+      "alert_text": "Refrigerated cargo facing a 12-day ANVISA physical inspection queue. Reefer surcharge of USD 350/day after day 5 will cause a cost explosion in the primary zone.",
+      "attributes": [
+        { "code": "ATT_TEMP", "name": "Thermal Preservation Range", "value": "+2°C to +8°C (Monitored Reefer)", "status": "ok", "status_text": "OK · Valid" },
+        { "code": "ATT_DCB", "name": "Brazilian Common Denomination (DCB)", "value": "DCB-04891 (Active Ingredient)", "status": "ok", "status_text": "OK · Valid" },
+        { "code": "ATT_AFE", "name": "Operating Authorization (AFE)", "value": "AFE-ANVISA-3.08912-1", "status": "warn", "status_text": "AUDIT · Verifying" }
       ],
-      "fatores_risco": [
-        { "desc": "Fila de inspeção física de medicamentos e IFA (ANVISA)", "pct": 45, "class": "crit" },
-        { "desc": "Penalidade financeira crítica: demurrage reefer de US$ 350/dia", "pct": 23, "class": "crit" },
-        { "desc": "Importador com importações esporádicas no recinto", "pct": 10, "class": "ok" }
+      "risk_factors": [
+        { "desc": "Physical inspection queue for drugs and APIs (ANVISA)", "pct": 45, "class": "crit" },
+        { "desc": "Critical financial penalty: reefer demurrage of USD 350/day", "pct": 23, "class": "crit" },
+        { "desc": "Importer with sporadic imports at the facility", "pct": 10, "class": "ok" }
       ],
-      "cais_tempo": "12 dias (estouro de 7)",
-      "cais_demurrage": "US$ 2.450,00 (R$ 13.475,00)",
-      "cais_armazenagem": "R$ 4.475,00 (Plug/Energia)",
-      "cais_total": "R$ 17.950,00",
-      "retro_tempo": "2º dia (desova câmara fria)",
-      "retro_transf": "R$ 4.800,00 (DTC Reefer)",
-      "retro_demurrage": "R$ 0,00",
-      "retro_total": "R$ 4.800,00",
-      "economia": "Economia de R$ 13.150,00 no Retroporto (Cenário C)",
-      "decisao_titulo": "Transferência e Desova em Câmara Fria — Cenário C",
-      "decisao_texto": "Diárias reefer geram hemorragia financeira. A transferência sob DTC permite desovar a carga em câmara fria e devolver o cofre vazio rapidamente.",
-      "impacto_economia": "R$ 13.150",
-      "impacto_risco": "78%",
-      "impacto_demurrage": "0 dias",
-      "cta_principal": "Emitir DTC Especial Reefer"
+      "quay_time": "12 days (7-day overrun)",
+      "quay_demurrage": "USD 2,450.00 (BRL 13,475.00)",
+      "quay_storage": "BRL 4,475.00 (Plug/Power)",
+      "quay_total": "BRL 17,950.00",
+      "dry_port_time": "Day 2 (cold chamber stripping)",
+      "dry_port_transfer": "BRL 4,800.00 (Reefer DTC)",
+      "dry_port_demurrage": "BRL 0.00",
+      "dry_port_total": "BRL 4,800.00",
+      "savings": "Savings of BRL 13,150.00 at Dry Port (Scenario C)",
+      "decision_title": "Transfer and Cold Chamber Stripping — Scenario C",
+      "decision_text": "Daily reefer fees cause severe financial bleed. Transferring under DTC allows stripping into a cold chamber and returning the empty container quickly.",
+      "impact_savings": "BRL 13,150",
+      "impact_risk": "78%",
+      "impact_demurrage": "0 days",
+      "primary_cta": "Issue Special Reefer DTC"
     },
     {
       "duimp": "26BR000419283-0",
       "ncm": "39011010",
-      "fob_lote": "US$ 63.000,00",
-      "rota": "EUA → Santos → Piracicaba/SP",
-      "detalhe_rota": "44.000 kg · 2x 40' HC",
-      "importador": "BraskPolímeros do Brasil S/A",
-      "oea_score": "OEA-C Nível 2 · Score 98/100 (Excelente)",
-      "lpco_mod": "Dispensado de LPCO (Sem Anuência)",
-      "lpco_status": "Desembaraço Automático sobre Águas",
+      "batch_fob": "USD 63,000.00",
+      "route": "USA → Santos → Piracicaba/SP",
+      "route_detail": "44,000 kg · 2x 40' HC",
+      "importer": "BraskPolimeros do Brasil S/A",
+      "aeo_score": "AEO-C Level 2 · Score 98/100 (Excellent)",
+      "lpco_mod": "LPCO Exempt (No Agency Consent)",
+      "lpco_status": "Automatic Over-Water Clearance",
       "lpco_status_class": "badge ok",
-      "alert_tipo": "Operação de Baixo Risco (Canal Verde)",
+      "alert_type": "Low-Risk Operation (Green Channel)",
       "alert_class": "alert ok",
       "alert_icon": "✅",
-      "alerta_texto": "Importador certificado OEA Nível 2 sem anuência de órgãos externos. Desembaraço sobre águas imediato com saída estimada em até 36 horas.",
-      "atributos": [
-        { "code": "ATT_DENSIDADE", "nome": "Densidade Linear do Polímero", "valor": "< 0,94 g/cm³ (Polietileno)", "status": "ok", "status_text": "OK · Válido" },
-        { "code": "ATT_FORMA", "nome": "Forma de Apresentação", "valor": "Pellets / Grânulos Industriais", "status": "ok", "status_text": "OK · Válido" }
+      "alert_text": "AEO Level 2 certified importer with no external agency consent required. Immediate over-water clearance with exit estimated within 36 hours.",
+      "attributes": [
+        { "code": "ATT_DENSITY", "name": "Polymer Linear Density", "value": "< 0.94 g/cm³ (Polyethylene)", "status": "ok", "status_text": "OK · Valid" },
+        { "code": "ATT_FORM", "name": "Presentation Form", "value": "Pellets / Industrial Granules", "status": "ok", "status_text": "OK · Valid" }
       ],
-      "fatores_risco": [
-        { "desc": "Conformidade máxima OEA Nível 2 (Filtro Verde)", "pct": 2, "class": "ok" },
-        { "desc": "NCM sem exigência de órgãos anuentes ou LPCO", "pct": 3, "class": "ok" }
+      "risk_factors": [
+        { "desc": "Maximum AEO Level 2 compliance (Green Filter)", "pct": 2, "class": "ok" },
+        { "desc": "NCM with no consenting agency or LPCO requirement", "pct": 3, "class": "ok" }
       ],
-      "cais_tempo": "1.5 dias (Dentro do Free Time)",
-      "cais_demurrage": "R$ 0,00",
-      "cais_armazenagem": "R$ 1.200,00",
-      "cais_total": "R$ 1.200,00",
-      "retro_tempo": "Não aplicável",
-      "retro_transf": "R$ 2.100,00 (Remoção + Pacote)",
-      "retro_demurrage": "R$ 0,00",
-      "retro_total": "R$ 2.100,00",
-      "economia": "Cais é R$ 900,00 mais vantajoso que o Retroporto!",
-      "decisao_titulo": "Despacho Direto Sobre Águas no Cais — Cenário A",
-      "decisao_texto": "Canal verde com importador OEA. O custo de permanência no cais (R$ 1.200) é inferior aos custos de remoção para retroporto (R$ 2.100).",
-      "impacto_economia": "R$ 900",
-      "impacto_risco": "5%",
-      "impacto_demurrage": "0 dias",
-      "cta_principal": "Confirmar Saída Direta Cais (Canal Verde)"
+      "quay_time": "1.5 days (Within Free Time)",
+      "quay_demurrage": "BRL 0.00",
+      "quay_storage": "BRL 1,200.00",
+      "quay_total": "BRL 1,200.00",
+      "dry_port_time": "Not applicable",
+      "dry_port_transfer": "BRL 2,100.00 (Removal + Package)",
+      "dry_port_demurrage": "BRL 0.00",
+      "dry_port_total": "BRL 2,100.00",
+      "savings": "Quay is BRL 900.00 more advantageous than Dry Port!",
+      "decision_title": "Direct Over-Water Clearance at Quay — Scenario A",
+      "decision_text": "Green channel with AEO importer. Quay dwell cost (BRL 1,200) is lower than dry port removal costs (BRL 2,100).",
+      "impact_savings": "BRL 900",
+      "impact_risk": "5%",
+      "impact_demurrage": "0 days",
+      "primary_cta": "Confirm Direct Quay Exit (Green Channel)"
     },
     {
       "duimp": "26BR000582910-8",
       "ncm": "2204.21.00",
-      "fob_lote": "US$ 54.200,00",
-      "rota": "Portugal (Lisboa) → Santos → São Paulo/SP",
-      "detalhe_rota": "12.000 garrafas · Quinta do Casal Branco DOC Tejo",
-      "importador": "Adega & Empório Tejo Brasil Ltda",
-      "oea_score": "Não-OEA (Comum) · Score 68/100",
-      "lpco_mod": "MAPA / Vigiagro (Bebidas & Vinhos)",
-      "lpco_status": "Pendente de Retificação Cadastral",
+      "batch_fob": "USD 54,200.00",
+      "route": "Portugal (Lisbon) → Santos → Sao Paulo/SP",
+      "route_detail": "12,000 bottles · Quinta do Casal Branco DOC Tejo",
+      "importer": "Adega & Emporio Tejo Brasil Ltda",
+      "aeo_score": "Non-AEO (Standard) · Score 68/100",
+      "lpco_mod": "MAPA / Vigiagro (Beverages & Wines)",
+      "lpco_status": "Pending Catalog Rectification",
       "lpco_status_class": "badge missing",
-      "alert_tipo": "Inconsistência Cadastral MAPA / Vigiagro (74%)",
+      "alert_type": "MAPA / Vigiagro Catalog Inconsistency (74%)",
       "alert_class": "alert warn",
       "alert_icon": "",
-      "alerta_texto": "Auditoria de atributos Siscomex: ATT_10076 (Casal Branco) e ATT_14249 (DOC do Tejo) preenchidos, mas ATT_14240 está VAZIO. Amostragem laboratorial MAPA estimada em 11 dias de cais, estourando o free time de 7 dias da CMA CGM.",
-      "atributos": [
-        { "code": "ATT_10076", "nome": "Produtor / Vinícola Estrangeira", "valor": "CASAL BRANCO - SOCIEDADE DE VINHOS S.A", "status": "ok", "status_text": "OK · Válido" },
-        { "code": "ATT_14249", "nome": "Denominação de Origem / Região", "valor": "DOC DO TEJO", "status": "ok", "status_text": "OK · Válido" },
-        { "code": "ATT_14262", "nome": "Código GTIN / EAN de Barras", "valor": "5602424800010", "status": "ok", "status_text": "OK · Válido" },
-        { "code": "ATT_14251", "nome": "Tipo de Recipiente / Envasamento", "valor": "02 (Garrafa Vidro 750ml)", "status": "ok", "status_text": "OK · Válido" },
-        { "code": "ATT_14240", "nome": "Certificado Enológico / Safra MAPA", "valor": "[CAMPO VAZIO NO CATÁLOGO]", "status": "missing", "status_text": "FALHA · Vazio" }
+      "alert_text": "Siscomex attribute audit: ATT_10076 (Casal Branco) and ATT_14249 (DOC do Tejo) populated, but ATT_14240 is EMPTY. MAPA lab sampling estimated at 11 quay days, exceeding CMA CGM's 7-day free time.",
+      "attributes": [
+        { "code": "ATT_10076", "name": "Foreign Producer / Winery", "value": "CASAL BRANCO - SOCIEDADE DE VINHOS S.A", "status": "ok", "status_text": "OK · Valid" },
+        { "code": "ATT_14249", "name": "Designation of Origin / Region", "value": "DOC DO TEJO", "status": "ok", "status_text": "OK · Valid" },
+        { "code": "ATT_14262", "name": "GTIN / EAN Barcode", "value": "5602424800010", "status": "ok", "status_text": "OK · Valid" },
+        { "code": "ATT_14251", "name": "Container / Bottling Type", "value": "02 (750ml Glass Bottle)", "status": "ok", "status_text": "OK · Valid" },
+        { "code": "ATT_14240", "name": "Oenological Certificate / MAPA Vintage", "value": "[EMPTY FIELD IN CATALOG]", "status": "missing", "status_text": "FAIL · Empty" }
       ],
-      "fatores_risco": [
-        { "desc": "Anuência obrigatória de Bebidas pelo Vigiagro (MAPA)", "pct": 35, "class": "warn" },
-        { "desc": "Atributo ATT_14240 ausente no Catálogo do Portal Único", "pct": 25, "class": "crit" },
-        { "desc": "Importador Não-OEA com free time padrão de 7 dias", "pct": 14, "class": "warn" }
+      "risk_factors": [
+        { "desc": "Mandatory Beverage consent by Vigiagro (MAPA)", "pct": 35, "class": "warn" },
+        { "desc": "Attribute ATT_14240 missing in Single Window Catalog", "pct": 25, "class": "crit" },
+        { "desc": "Non-AEO Importer with standard 7-day free time", "pct": 14, "class": "warn" }
       ],
-      "cais_tempo": "11 dias (estouro de 4)",
-      "cais_demurrage": "US$ 640,00 (R$ 3.520,00)",
-      "cais_armazenagem": "R$ 4.500,00",
-      "cais_total": "R$ 8.020,00",
-      "retro_tempo": "3º dia (desova climatizada)",
-      "retro_transf": "R$ 2.300,00 (Remoção DTC + 15d)",
-      "retro_demurrage": "R$ 0,00",
-      "retro_total": "R$ 2.300,00",
-      "economia": "Economia de R$ 5.720,00 no Retroporto (Cenário C)",
-      "decisao_titulo": "Remoção sob DTC para Armazém Climatizado — Cenário C",
-      "decisao_texto": "A conferência e análise enológica pelo MAPA (Vigiagro) exigem tempo de amostragem. Direcionar para a zona secundária sob DTC protege o lote em armazém climatizado, estanca a sobreestadia em dólar e economiza R$ 5.720,00.",
-      "impacto_economia": "R$ 5.720",
-      "impacto_risco": "74%",
-      "impacto_demurrage": "0 dias",
-      "cta_principal": "Emitir DTC Climatizado (Porto Seco)"
+      "quay_time": "11 days (4-day overrun)",
+      "quay_demurrage": "USD 640.00 (BRL 3,520.00)",
+      "quay_storage": "BRL 4,500.00",
+      "quay_total": "BRL 8,020.00",
+      "dry_port_time": "Day 3 (climate-controlled stripping)",
+      "dry_port_transfer": "BRL 2,300.00 (DTC Removal + 15d)",
+      "dry_port_demurrage": "BRL 0.00",
+      "dry_port_total": "BRL 2,300.00",
+      "savings": "Savings of BRL 5,720.00 at Dry Port (Scenario C)",
+      "decision_title": "Removal under DTC to Climate-Controlled Warehouse — Scenario C",
+      "decision_text": "Verification and oenological analysis by MAPA (Vigiagro) require sampling time. Routing to the secondary zone under DTC protects the batch in a climate-controlled warehouse, stops USD demurrage, and saves BRL 5,720.00.",
+      "impact_savings": "BRL 5,720",
+      "impact_risk": "74%",
+      "impact_demurrage": "0 days",
+      "primary_cta": "Issue Climate-Controlled DTC (Dry Port)"
     }
   ];
 
   const titles = {
-    1: ['Auditoria Cadastral & Atributos DUIMP', 'Varredura preventiva de catálogo, órgãos anuentes (LPCO) e perfil de risco'],
-    2: ['Matriz de Custos Preditiva', 'Cais vs. Retroporto — impacto financeiro e sobreestadia'],
-    3: ['Card de Decisão Prescritiva', 'Recomendação operacional e emissão de instrução de trânsito']
+    1: ['Catalog Audit & DUIMP Attributes', 'Preventive catalog scan, consenting agencies (LPCO), and risk profile'],
+    2: ['Predictive Cost Matrix', 'Quay vs. Dry Port — financial impact and overstay'],
+    3: ['Prescriptive Decision Card', 'Operational recommendation and transit instruction issuance']
   };
 
-  function mudarCenario(idx){
-    renderCenario(parseInt(idx, 10));
+  function changeScenario(idx){
+    renderScenario(parseInt(idx, 10));
   }
 
-  function renderCenario(idx){
-    const c = CENARIOS_DATABASE[idx];
+  function renderScenario(idx){
+    const c = SCENARIOS_DATABASE[idx];
     if(!c) return;
 
-    // Tela 1: Gerais
+    // Screen 1: General
     document.getElementById('f_duimp').textContent = c.duimp;
     document.getElementById('f_ncm').textContent = c.ncm;
-    document.getElementById('f_fob').textContent = c.fob_lote;
-    document.getElementById('f_rota').innerHTML = `${c.rota} <small>${c.detalhe_rota}</small>`;
-    document.getElementById('f_importador').textContent = c.importador;
-    document.getElementById('f_oea_score').textContent = c.oea_score;
+    document.getElementById('f_fob').textContent = c.batch_fob;
+    document.getElementById('f_route').innerHTML = `${c.route} <small>${c.route_detail}</small>`;
+    document.getElementById('f_importer').textContent = c.importer;
+    document.getElementById('f_aeo_score').textContent = c.aeo_score;
     document.getElementById('f_lpco_mod').textContent = c.lpco_mod;
-    
+
     const lpcoStatusBadge = document.getElementById('f_lpco_status');
     lpcoStatusBadge.textContent = c.lpco_status;
     lpcoStatusBadge.className = c.lpco_status_class;
 
-    // Tela 1: Renderiza Atributos Siscomex (Item a Item)
-    const tbody = document.getElementById('f_atributos_corpo');
+    // Screen 1: Render Siscomex Attributes (Item by Item)
+    const tbody = document.getElementById('f_attributes_body');
     tbody.innerHTML = '';
-    c.atributos.forEach(att => {
+    c.attributes.forEach(att => {
       const tr = document.createElement('tr');
       const badgeCls = att.status === 'ok' ? 'badge' : (att.status === 'warn' ? 'badge warn' : 'badge missing');
       tr.innerHTML = `
         <td><span class="audit-code">${att.code}</span></td>
-        <td><strong>${att.nome}</strong></td>
-        <td>${att.valor}</td>
+        <td><strong>${att.name}</strong></td>
+        <td>${att.value}</td>
         <td><span class="${badgeCls}">${att.status_text}</span></td>
       `;
       tbody.appendChild(tr);
     });
 
-    // Tela 1: Alerta e Explicabilidade (XAI)
+    // Screen 1: Alert and Explainability (XAI)
     const alertBox = document.getElementById('f_alert_box');
     alertBox.className = c.alert_class;
     document.getElementById('f_alert_icon').textContent = c.alert_icon;
-    document.getElementById('f_alert_tipo').textContent = c.alert_tipo;
-    document.getElementById('f_alerta_texto').textContent = c.alerta_texto;
+    document.getElementById('f_alert_type').textContent = c.alert_type;
+    document.getElementById('f_alert_text').textContent = c.alert_text;
 
-    // Fatores de Risco
+    // Risk Factors
     const riskWrap = document.getElementById('f_risk_factors');
-    riskWrap.innerHTML = '<div style="font-size:11.5px; font-weight:700; text-transform:uppercase; margin-top:8px; opacity:0.85;">Composição da Probabilidade de Retenção:</div>';
-    c.fatores_risco.forEach(f => {
+    riskWrap.innerHTML = '<div style="font-size:11.5px; font-weight:700; text-transform:uppercase; margin-top:8px; opacity:0.85;">Retention Probability Breakdown:</div>';
+    c.risk_factors.forEach(f => {
       const item = document.createElement('div');
       item.className = 'risk-bar-item';
       item.innerHTML = `
@@ -573,27 +573,27 @@
       riskWrap.appendChild(item);
     });
 
-    // Tela 2: Custos
-    document.getElementById('f_cais_tempo').textContent = c.cais_tempo;
-    document.getElementById('f_cais_demurrage').textContent = c.cais_demurrage;
-    document.getElementById('f_cais_armazenagem').textContent = c.cais_armazenagem;
-    document.getElementById('f_cais_total').textContent = c.cais_total;
+    // Screen 2: Costs
+    document.getElementById('f_quay_time').textContent = c.quay_time;
+    document.getElementById('f_quay_demurrage').textContent = c.quay_demurrage;
+    document.getElementById('f_quay_storage').textContent = c.quay_storage;
+    document.getElementById('f_quay_total').textContent = c.quay_total;
 
-    document.getElementById('f_retro_tempo').textContent = c.retro_tempo;
-    document.getElementById('f_retro_transf').textContent = c.retro_transf;
-    document.getElementById('f_retro_demurrage').textContent = c.retro_demurrage;
-    document.getElementById('f_retro_total').textContent = c.retro_total;
-    document.getElementById('f_economia').textContent = c.economia;
+    document.getElementById('f_dry_port_time').textContent = c.dry_port_time;
+    document.getElementById('f_dry_port_transfer').textContent = c.dry_port_transfer;
+    document.getElementById('f_dry_port_demurrage').textContent = c.dry_port_demurrage;
+    document.getElementById('f_dry_port_total').textContent = c.dry_port_total;
+    document.getElementById('f_savings').textContent = c.savings;
 
-    // Tela 3: Decisão
-    document.getElementById('f_decisao_titulo').textContent = c.decisao_titulo;
-    document.getElementById('f_decisao_texto').textContent = c.decisao_texto;
-    document.getElementById('f_imp_econ').textContent = c.impacto_economia;
-    document.getElementById('f_imp_risco').textContent = c.impacto_risco;
-    document.getElementById('f_imp_demurrage').textContent = c.impacto_demurrage;
-    document.getElementById('f_cta_btn').textContent = c.cta_principal;
-    
-    document.getElementById('railFoot').textContent = `${c.ncm} · ${c.rota.split('→')[2] || ''}`;
+    // Screen 3: Decision
+    document.getElementById('f_decision_title').textContent = c.decision_title;
+    document.getElementById('f_decision_text').textContent = c.decision_text;
+    document.getElementById('f_imp_econ').textContent = c.impact_savings;
+    document.getElementById('f_imp_risk').textContent = c.impact_risk;
+    document.getElementById('f_imp_demurrage').textContent = c.impact_demurrage;
+    document.getElementById('f_cta_btn').textContent = c.primary_cta;
+
+    document.getElementById('railFoot').textContent = `${c.ncm} · ${c.route.split('→')[2] || ''}`;
   }
 
   function showScreen(n){
@@ -603,15 +603,15 @@
     document.querySelector('.nav-btn[data-screen="'+n+'"]').classList.add('active');
     document.getElementById('topTitle').textContent = titles[n][0];
     document.getElementById('topSub').textContent = titles[n][1];
-    document.getElementById('topTag').textContent = 'Tela '+n+' de 3';
+    document.getElementById('topTag').textContent = 'Screen '+n+' of 3';
     window.scrollTo(0,0);
   }
 
-  // Renderiza o Cenário 5 (Vinhos) por padrão
+  // Render Scenario 5 (Wines) by default
   window.addEventListener('DOMContentLoaded', () => {
-    renderCenario(4);
+    renderScenario(4);
   });
-  renderCenario(4);
+  renderScenario(4);
 </script>
 </body>
 </html>

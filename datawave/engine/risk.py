@@ -1,8 +1,8 @@
-"""Módulo B: Simulação de Permanência e Risco (Monte Carlo).
+"""Module B: Dwell Time and Risk Simulation (Monte Carlo).
 
-Executa simulação de Monte Carlo determinística (com semente pseudo-aleatória fixa)
-para estimar a distribuição de permanência de contêineres no Porto de Santos,
-integrando dados reais de mercado da Logcomex e priors estatísticos de canais e anuentes.
+Executes a deterministic Monte Carlo simulation (with fixed pseudo-random seed)
+to estimate container dwell-time distribution at the Port of Santos,
+integrating real Logcomex market data and statistical channel/agency priors.
 """
 from __future__ import annotations
 
@@ -13,196 +13,196 @@ from pathlib import Path
 from typing import Dict, List, Optional
 import yaml
 
-from datawave.schemas import MercadoNCM, OperacaoExtraida, ResultadoRiscoPermanencia
+from datawave.schemas import DwellRiskResult, ExtractedOperation, NCMMarket
 
 
-def carregar_priors_risco(caminho_yaml: Optional[str] = None) -> dict:
-    """Carrega as premissas e priors de risco aduaneiro."""
-    if caminho_yaml is None:
-        caminho = Path(__file__).parent.parent / "data" / "risk_priors.yaml"
+def load_risk_priors(yaml_path: Optional[str] = None) -> dict:
+    """Loads customs risk assumptions and statistical priors."""
+    if yaml_path is None:
+        path = Path(__file__).parent.parent / "data" / "risk_priors.yaml"
     else:
-        caminho = Path(caminho_yaml)
+        path = Path(yaml_path)
 
-    if not caminho.exists():
-        raise FileNotFoundError(f"Arquivo de priors não encontrado: {caminho}")
+    if not path.exists():
+        raise FileNotFoundError(f"Priors file not found: {path}")
 
-    with open(caminho, "r", encoding="utf-8") as f:
+    with open(path, "r", encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
-def _calcular_percentil(dados: List[float], percentil: float) -> float:
-    """Calcula o percentil exato a partir de uma lista ordenada."""
-    dados_ord = sorted(dados)
-    n = len(dados_ord)
+def _calculate_percentile(data: List[float], percentile: float) -> float:
+    """Computes the exact percentile from a list of values."""
+    sorted_data = sorted(data)
+    n = len(sorted_data)
     if n == 0:
         return 0.0
-    idx = (percentil / 100.0) * (n - 1)
-    inf = math.floor(idx)
-    sup = math.ceil(idx)
-    if inf == sup:
-        return dados_ord[int(idx)]
-    peso = idx - inf
-    return (1.0 - peso) * dados_ord[inf] + peso * dados_ord[sup]
+    idx = (percentile / 100.0) * (n - 1)
+    low = math.floor(idx)
+    high = math.ceil(idx)
+    if low == high:
+        return sorted_data[int(idx)]
+    weight = idx - low
+    return (1.0 - weight) * sorted_data[low] + weight * sorted_data[high]
 
 
-def simular_permanencia_monte_carlo(
-    operacao: OperacaoExtraida,
-    mercado_ncm: Optional[MercadoNCM] = None,
-    orgao_anuente: bool = False,
-    operador_oea: bool = False,
-    free_time_dias: int = 7,
+def simulate_dwell_monte_carlo(
+    operation: ExtractedOperation,
+    ncm_market: Optional[NCMMarket] = None,
+    consenting_agency: bool = False,
+    aeo_operator: bool = False,
+    free_time_days: int = 7,
     seed: int = 42,
-    n_amostras: int = 10000,
-    caminho_priors: Optional[str] = None
-) -> ResultadoRiscoPermanencia:
-    """Simula a permanência da carga no porto via Monte Carlo determinístico.
-    
+    n_samples: int = 10000,
+    priors_path: Optional[str] = None,
+) -> DwellRiskResult:
+    """Simulates cargo dwell time at the port via deterministic Monte Carlo.
+
     Args:
-        operacao: Dados consolidados da operação aduaneira.
-        mercado_ncm: Estatísticas reais de mercado obtidas do Agente Logcomex (U1).
-        orgao_anuente: Indica se há interveniência de MAPA, Anvisa, Inmetro, Ibama, etc.
-        operador_oea: Indica se o importador possui certificação OEA.
-        free_time_dias: Dias livres contratados de sobre-estadia (demurrage).
-        seed: Semente pseudo-aleatória para reprodutibilidade matemática.
-        n_amostras: Quantidade de iterações do Monte Carlo.
-        caminho_priors: Caminho opcional para o arquivo risk_priors.yaml.
-        
+        operation: Consolidated customs operation data.
+        ncm_market: Real market statistics obtained from Logcomex Agent (U1).
+        consenting_agency: Whether MAPA, Anvisa, Inmetro, Ibama, etc. intervene.
+        aeo_operator: Whether the importer holds AEO certification.
+        free_time_days: Contracted demurrage free days.
+        seed: Pseudo-random seed for mathematical reproducibility.
+        n_samples: Number of Monte Carlo iterations.
+        priors_path: Optional path to risk_priors.yaml.
+
     Returns:
-        ResultadoRiscoPermanencia com métricas, percentis e distribuição de dias.
+        DwellRiskResult with metrics, percentiles, and day distribution.
     """
-    # Fixar semente para garantir determinismo rigoroso
+    # Fix seed to guarantee strict determinism
     random.seed(seed)
-    priors = carregar_priors_risco(caminho_priors)
+    priors = load_risk_priors(priors_path)
 
-    fatores_aplicados = []
-    
-    # 1. Definir probabilidades basais dos canais
-    p_verde = priors["canais_probabilidade_padrao"]["verde"]
-    p_amarelo = priors["canais_probabilidade_padrao"]["amarelo"]
-    p_vermelho = priors["canais_probabilidade_padrao"]["vermelho"]
+    applied_factors = []
 
-    # Ajuste por interveniência de Órgão Anuente
-    if orgao_anuente:
-        mod_anuente = priors["modificadores_risco"]["orgao_anuente_presente"]
-        p_vermelho = mod_anuente["prob_vermelho_ajustada"]
-        p_amarelo = mod_anuente["prob_amarelo_ajustada"]
-        p_verde = mod_anuente["prob_verde_ajustada"]
-        fatores_aplicados.append("orgao_anuente_presente")
+    # 1. Define baseline channel probabilities
+    p_green = priors["default_channel_probabilities"]["green"]
+    p_yellow = priors["default_channel_probabilities"]["yellow"]
+    p_red = priors["default_channel_probabilities"]["red"]
 
-    # Ajuste por Divergências Documentais (U2)
-    if operacao.divergencias:
-        mod_div = priors["modificadores_risco"]["divergencia_documental"]
-        p_vermelho += mod_div["prob_vermelho_adicional"]
-        p_amarelo += mod_div["prob_amarelo_adicional"]
-        p_verde = max(0.05, 1.0 - p_vermelho - p_amarelo)
-        fatores_aplicados.append("divergencia_documental")
+    # Adjustment for consenting agency intervention
+    if consenting_agency:
+        mod_agency = priors["risk_modifiers"]["consenting_agency_present"]
+        p_red = mod_agency["adjusted_red_prob"]
+        p_yellow = mod_agency["adjusted_yellow_prob"]
+        p_green = mod_agency["adjusted_green_prob"]
+        applied_factors.append("consenting_agency_present")
 
-    # Ajuste por Certificação OEA
-    if operador_oea:
-        mod_oea = priors["modificadores_risco"]["operador_oea"]
-        reducao = p_vermelho * mod_oea["reducao_prob_vermelho_pct"]
-        p_vermelho -= reducao
-        p_verde += reducao
-        fatores_aplicados.append("operador_oea")
+    # Adjustment for Document Discrepancies (U2)
+    if operation.discrepancies:
+        mod_disc = priors["risk_modifiers"]["document_discrepancy"]
+        p_red += mod_disc["additional_red_prob"]
+        p_yellow += mod_disc["additional_yellow_prob"]
+        p_green = max(0.05, 1.0 - p_red - p_yellow)
+        applied_factors.append("document_discrepancy")
 
-    # Normalizar para garantir soma estrita de 1.0
-    total_p = p_verde + p_amarelo + p_vermelho
-    probabilidades = {
-        "verde": p_verde / total_p,
-        "amarelo": p_amarelo / total_p,
-        "vermelho": p_vermelho / total_p,
+    # Adjustment for AEO Certification
+    if aeo_operator:
+        mod_aeo = priors["risk_modifiers"]["aeo_operator"]
+        reduction = p_red * mod_aeo["red_prob_reduction_pct"]
+        p_red -= reduction
+        p_green += reduction
+        applied_factors.append("aeo_operator")
+
+    # Normalize to guarantee strict sum of 1.0
+    total_p = p_green + p_yellow + p_red
+    probabilities = {
+        "green": p_green / total_p,
+        "yellow": p_yellow / total_p,
+        "red": p_red / total_p,
     }
 
-    canal_mais_provavel = max(probabilidades, key=probabilidades.get)
+    most_likely_channel = max(probabilities, key=probabilities.get)
 
-    # 2. Configurar parâmetros de permanência por canal
-    dados_perm = priors["permanencia_dias_por_canal"]
-    fonte_parametros = "estatistica_aduaneira_santos_premissa"
+    # 2. Configure dwell-time parameters by channel
+    dwell_data = priors["dwell_days_by_channel"]
+    parameters_source = "santos_customs_statistics_assumption"
 
-    medias = {
-        "verde": dados_perm["verde"]["media"],
-        "amarelo": dados_perm["amarelo"]["media"],
-        "vermelho": dados_perm["vermelho"]["media"],
+    means = {
+        "green": dwell_data["green"]["mean"],
+        "yellow": dwell_data["yellow"]["mean"],
+        "red": dwell_data["red"]["mean"],
     }
-    desvios = {
-        "verde": dados_perm["verde"]["desvio"],
-        "amarelo": dados_perm["amarelo"]["desvio"],
-        "vermelho": dados_perm["vermelho"]["desvio"],
+    stds = {
+        "green": dwell_data["green"]["std"],
+        "yellow": dwell_data["yellow"]["std"],
+        "red": dwell_data["red"]["std"],
     }
-    limites = {
-        "verde": (dados_perm["verde"]["min"], dados_perm["verde"]["max"]),
-        "amarelo": (dados_perm["amarelo"]["min"], dados_perm["amarelo"]["max"]),
-        "vermelho": (dados_perm["vermelho"]["min"], dados_perm["vermelho"]["max"]),
+    bounds = {
+        "green": (dwell_data["green"]["min"], dwell_data["green"]["max"]),
+        "yellow": (dwell_data["yellow"]["min"], dwell_data["yellow"]["max"]),
+        "red": (dwell_data["red"]["min"], dwell_data["red"]["max"]),
     }
 
-    # Se o agente fornecer dados reais observados para a NCM (U1), calibramos as médias
-    if mercado_ncm and mercado_ncm.dias_chegada_desembaraco:
-        dias_agente = mercado_ncm.dias_chegada_desembaraco
-        if "canal_verde" in dias_agente and dias_agente["canal_verde"] is not None:
-            medias["verde"] = float(dias_agente["canal_verde"])
-            fonte_parametros = "agente_logcomex"
-        if "canal_amarelo" in dias_agente and dias_agente["canal_amarelo"] is not None:
-            medias["amarelo"] = float(dias_agente["canal_amarelo"])
-            fonte_parametros = "agente_logcomex"
-        if "canal_vermelho" in dias_agente and dias_agente["canal_vermelho"] is not None:
-            medias["vermelho"] = float(dias_agente["canal_vermelho"])
-            fonte_parametros = "agente_logcomex"
+    # If the agent provides observed NCM data (U1), calibrate means
+    if ncm_market and ncm_market.arrival_to_clearance_days:
+        agent_days = ncm_market.arrival_to_clearance_days
+        if "green_channel" in agent_days and agent_days["green_channel"] is not None:
+            means["green"] = float(agent_days["green_channel"])
+            parameters_source = "logcomex_agent"
+        if "yellow_channel" in agent_days and agent_days["yellow_channel"] is not None:
+            means["yellow"] = float(agent_days["yellow_channel"])
+            parameters_source = "logcomex_agent"
+        if "red_channel" in agent_days and agent_days["red_channel"] is not None:
+            means["red"] = float(agent_days["red_channel"])
+            parameters_source = "logcomex_agent"
 
-    # Fator de aceleração por OEA ou retardo por Anuente
-    fator_tempo = 1.0
-    acrescimo_vermelho = 0.0
-    if operador_oea:
-        fator_tempo = priors["modificadores_risco"]["operador_oea"]["fator_tempo_liberacao"]
-    if orgao_anuente:
-        acrescimo_vermelho = priors["modificadores_risco"]["orgao_anuente_presente"]["acrescimo_dias_vermelho"]
+    # Acceleration factor for AEO or delay for consenting agency
+    time_factor = 1.0
+    extra_red_days = 0.0
+    if aeo_operator:
+        time_factor = priors["risk_modifiers"]["aeo_operator"]["clearance_time_factor"]
+    if consenting_agency:
+        extra_red_days = priors["risk_modifiers"]["consenting_agency_present"]["extra_red_days"]
 
-    # 3. Execução da Simulação de Monte Carlo
-    canais_sorteados = random.choices(
-        ["verde", "amarelo", "vermelho"],
-        weights=[probabilidades["verde"], probabilidades["amarelo"], probabilidades["vermelho"]],
-        k=n_amostras
+    # 3. Execute Monte Carlo Simulation
+    sampled_channels = random.choices(
+        ["green", "yellow", "red"],
+        weights=[probabilities["green"], probabilities["yellow"], probabilities["red"]],
+        k=n_samples,
     )
 
-    amostras_dias: List[float] = []
-    contagem_dias_inteiros: Dict[int, int] = {}
+    day_samples: List[float] = []
+    integer_day_counts: Dict[int, int] = {}
 
-    for canal in canais_sorteados:
-        m = medias[canal]
-        s = desvios[canal]
-        min_d, max_d = limites[canal]
+    for channel in sampled_channels:
+        m = means[channel]
+        s = stds[channel]
+        min_d, max_d = bounds[channel]
 
-        if canal == "vermelho":
-            m += acrescimo_vermelho
-            max_d += acrescimo_vermelho
+        if channel == "red":
+            m += extra_red_days
+            max_d += extra_red_days
 
-        # Simular valor com distribuição normal truncada nos limites físicos
-        val = random.gauss(m, s) * fator_tempo
-        val_truncado = max(min_d * fator_tempo, min(val, max_d * fator_tempo))
-        amostras_dias.append(val_truncado)
+        # Simulate value with truncated normal distribution within physical bounds
+        val = random.gauss(m, s) * time_factor
+        truncated_val = max(min_d * time_factor, min(val, max_d * time_factor))
+        day_samples.append(truncated_val)
 
-        dia_int = max(1, round(val_truncado))
-        contagem_dias_inteiros[dia_int] = contagem_dias_inteiros.get(dia_int, 0) + 1
+        int_day = max(1, round(truncated_val))
+        integer_day_counts[int_day] = integer_day_counts.get(int_day, 0) + 1
 
-    # 4. Cálculo das Métricas e Distribuição Probabilística
-    media_final = round(statistics.mean(amostras_dias), 2)
-    p50_final = round(statistics.median(amostras_dias), 2)
-    p90_final = round(_calcular_percentil(amostras_dias, 90.0), 2)
+    # 4. Compute Metrics and Probability Distribution
+    final_mean = round(statistics.mean(day_samples), 2)
+    final_p50 = round(statistics.median(day_samples), 2)
+    final_p90 = round(_calculate_percentile(day_samples, 90.0), 2)
 
-    estouros = sum(1 for d in amostras_dias if d > free_time_dias)
-    prob_estouro = round(estouros / n_amostras, 4)
+    breaches = sum(1 for d in day_samples if d > free_time_days)
+    breach_prob = round(breaches / n_samples, 4)
 
-    # Ordenar distribuição por dia
-    distribuicao_dias: Dict[int, float] = {}
-    for d in sorted(contagem_dias_inteiros.keys()):
-        distribuicao_dias[d] = round(contagem_dias_inteiros[d] / n_amostras, 4)
+    # Sort distribution by day
+    days_distribution: Dict[int, float] = {}
+    for d in sorted(integer_day_counts.keys()):
+        days_distribution[d] = round(integer_day_counts[d] / n_samples, 4)
 
-    return ResultadoRiscoPermanencia(
-        permanencia_media=media_final,
-        permanencia_p50=p50_final,
-        permanencia_p90=p90_final,
-        probabilidade_estouro_free_time=prob_estouro,
-        distribuicao_dias=distribuicao_dias,
-        canal_mais_provavel=canal_mais_provavel,
-        fatores_agravantes_aplicados=fatores_aplicados,
-        fonte_parametros=fonte_parametros
+    return DwellRiskResult(
+        mean_dwell=final_mean,
+        p50_dwell=final_p50,
+        p90_dwell=final_p90,
+        free_time_breach_probability=breach_prob,
+        days_distribution=days_distribution,
+        most_likely_channel=most_likely_channel,
+        applied_risk_factors=applied_factors,
+        parameters_source=parameters_source,
     )
